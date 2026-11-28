@@ -9,7 +9,6 @@ build/
 
 # experiment outputs
 runs/
-results/
 *.ckpt
 *.pt
 wandb/

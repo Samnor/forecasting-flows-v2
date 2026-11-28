@@ -22,9 +22,11 @@ aggregated tables are in [`results/summary.md`](../results/summary.md), with per
    - Electricity: the same head reaches only 0.06–0.11, so the MAF remains the better trained
      head there.
 4. **V1's memory conclusion reverses.** V1 found the Reformer used 7–8× more memory. Measured
-   from the allocator over a whole training step, the reversible LSH Reformer keeps *less*
-   activation memory than the Transformer. Its real cost is speed: it is about 3× slower per
-   step (§3).
+   from the allocator over a whole training step, the reversible Reformer keeps 3.5–9× *less*
+   backbone activation memory than the Transformer, and about 100× less at context 3072. All of
+   the saving comes from reversibility; LSH alone *adds* memory below context ~150. Its real
+   cost is speed: 2.5–3.5× slower per step at V1's context lengths. A pure-PyTorch Mamba-2-style
+   SSD backbone scales linearly and is the fastest model from context ≈ 768 (§3).
 
 ## 1. V1 Exp 1: CRPS-sum benchmark (replication)
 
@@ -90,7 +92,101 @@ best trained Electricity results in this study (0.0227).
 
 ## 3. V1 Exp 2–3: memory and speed
 
-MEMORY_SECTION
+All numbers come from `scripts/memory_sweep.py` (CSVs in `results/memory_*.csv`). They were
+measured on MPS with nothing else running, using random data of the Electricity shape (N = 370
+series, 24-step horizon). Two quantities are reported, both relative to the allocation before
+the step (weights and optimiser state excluded):
+- **Activation memory:** memory still allocated after the forward pass, i.e. what is kept alive
+  for backward.
+- **Sampled peak:** the highest allocation sampled after every module forward and every gradient
+  accumulation during one training step.
+"Backbone" is the backbone alone; "full" adds the MAF head and input projection. Times are the
+median of 3 runs.
+
+### 3.1 Layer count × reversibility (V1 Exp 2): batch 64, context 24
+
+| Layers | 3 | 4 | 5 | 6 | 8 | 12 |
+|---|---|---|---|---|---|---|
+| Transformer backbone activations (MB) | 67 | 83 | 100 | 116 | 148 | 213 |
+| Reversible Reformer (full attention) activations (MB) | 19 | 19 | 19 | 19 | 19 | 19 |
+| Transformer train step (ms) | 20 | 20 | 22 | 23 | 26 | 32 |
+| Reversible Reformer train step (ms) | 58 | 73 | 89 | 105 | 134 | 198 |
+
+- **Memory:** reversible layers do what they promise. Activation memory is constant in depth
+  (peak 65 MB), and already lower than the Transformer's at 3 layers.
+- **Time:** the cost is recomputing the forward pass during backward. At 12 layers the
+  reversible model is about 6× slower per step.
+- **Agreement with V1:** V1 also saw reversible memory staying flat as layers were added.
+  V1's other finding, a 7–8× memory *overhead*, does not reproduce.
+
+### 3.2 Context length × LSH (V1 Exp 3): batch 64, contexts 24–192 (sequence 48–216)
+
+Backbone activation memory, with full-model activation memory in brackets, in MB:
+
+| Context | 24 | 48 | 96 | 144 | 192 |
+|---|---|---|---|---|---|
+| Transformer (SDPA) | 67 (179) | 125 (293) | 284 (563) | 506 (893) | 789 (1295) |
+| Reformer (reversible + LSH) | 19 (132) | 29 (199) | 48 (331) | 66 (453) | 87 (593) |
+| LSH, non-reversible | 146 (258) | 220 (389) | 365 (645) | 510 (897) | 663 (1167) |
+| Reversible, full attention | 19 (131) | 29 (197) | 48 (327) | 66 (453) | 87 (593) |
+| SSD (pure PyTorch) | 108 (220) | 195 (364) | 251 (529) | 366 (751) | 482 (987) |
+| LSTM | 25 (137) | 36 (205) | 61 (339) | 84 (471) | 110 (616) |
+
+| Train step (ms) | 24 | 192 |
+|---|---|---|
+| Transformer | 20 | 82 |
+| Reformer (reversible + LSH) | 68 | 206 |
+| LSH, non-reversible | 53 | 158 |
+| SSD | 21 | 78 |
+| LSTM | 15 | 54 |
+
+- **The memory saving comes entirely from reversibility.** With or without LSH, the reversible
+  model has identical activation memory.
+- **LSH alone costs memory at these lengths.** Non-reversible LSH uses *more* than the
+  Transformer up to context ≈ 144: its hashing, sorting and chunk buffers outweigh what it saves
+  on attention. This is the part of V1's conclusion that holds: below ~1000 tokens, LSH doesn't
+  pay for itself.
+- **So V1's 7–8× overhead for the Reformer looks like a measurement artefact.** V1 sampled
+  `memory_allocated` at different hand-picked points inside each model. Under an
+  allocator-based measurement over a whole step, the reversible Reformer keeps 3.5–9× less
+  backbone activation memory than the Transformer. The full model, including the MAF head, keeps
+  1.4–2.2× less. Its real cost is 2.5–3.5× slower steps.
+
+### 3.3 Long contexts (extension): batch 8, contexts 24–6144
+
+| Context | 24 | 192 | 768 | 1536 | 3072 | 6144 |
+|---|---|---|---|---|---|---|
+| Transformer backbone activations (MB) | 8 | 99 | 1,129 | 4,260 | 16,285 | OOM (>62 GB) |
+| Reformer (reversible + LSH) | 2 | 11 | 39 | 78 | 156 | 305 |
+| SSD | 13 | 63 | 211 | 411 | 814 | 1,620 |
+| LSTM | 3 | 14 | 50 | 99 | 197 | 387 |
+| **Train step (ms):** Transformer | 11 | 17 | 68 | 221 | 798 | – |
+| Reformer | 45 | 73 | 156 | 239 | 378 | 955 |
+| SSD | 12 | 20 | 47 | 90 | 187 | 490 |
+| LSTM | 11 | 20 | 58 | 114 | 225 | 442 |
+| **One forecast step, full-window forward (ms):** Transformer | 1.7 | 1.7 | 31 | 109 | 456 | – |
+| SSD | 1.4 | 2.7 | 7.1 | 13 | 24 | 50 |
+
+- **Transformer memory is quadratic on MPS.** PyTorch's SDPA has no FlashAttention-style kernel
+  for this case, so the L×L attention matrix is materialised. That gives 16 GB of activations at
+  context 3072 and out-of-memory at 6144, even at batch 8.
+- **The linear-memory models scale as theory says.** The Reformer is the leanest, about 100×
+  less than the Transformer at 3072. SSD gives the best speed: from context 768 its training
+  steps are the fastest, and its forecast forward pass is 19× faster than the Transformer's at
+  3072.
+- **Reformer vs SSD.** At long context the Reformer finally beats the Transformer on time too.
+  SSD is still 2× faster than the Reformer and needs no hashing.
+- **CUDA caveat.** On a CUDA GPU, FlashAttention makes exact attention memory linear, so 3.3
+  overstates the Transformer's memory problem for 2026 CUDA hardware. Re-running this table with
+  FlashAttention and the fused Gated DeltaNet and Mamba-2 kernels is the main open item.
+
+**Bottom line on V1's research question,** "can TMAF be made more efficient by swapping in a
+Reformer?":
+- On *memory*: yes, at every length tested. The gain comes from reversible layers, not LSH.
+- On *time*: no below a few thousand steps.
+- A 2026 linear-recurrent backbone (SSD / Mamba-2-style) gets most of the memory benefit with
+  *faster* steps than the Transformer from context ≈ 768. It also matches TMAF's accuracy at
+  context 24 with a flow-matching head on Solar (§4.2).
 
 ## 4. New approaches (V2)
 
@@ -146,8 +242,8 @@ So Chronos-2 wins on every metric, on both datasets, without any training. Notes
 | Transformer + flow matching, context 168 | 0.443 ± 0.039 (0/3) | 0.057 ± 0.002 (0/3) |
 | SSD + flow matching, context 168 | 0.373 ± 0.020 (0/3) | 0.059 ± 0.003 (0/3) |
 | Transformer + flow matching, asinh | 0.404 ± 0.106 (0/3), median 0.300 | 0.060 ± 0.006 (0/3) |
-| SSD + flow matching, asinh | 0.379 ± 0.041 (0/3) | ASINH_SSD_ELEC |
-| Transformer-MAF, asinh | NaN (3/3) | NaN (ASINH_TMAF_ELEC) |
+| SSD + flow matching, asinh | 0.379 ± 0.041 (0/3) | 0.055 ± 0.001 (0/3) |
+| Transformer-MAF, asinh | NaN (3/3) | NaN (3/3) |
 
 Findings:
 - **Flow matching is the robust head on Solar.** It is stable on every seed, and 0.314 nearly

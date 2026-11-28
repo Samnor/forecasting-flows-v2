@@ -1,0 +1,23 @@
+{
+  "seasonal_naive": {
+    "crps_sum": 0.02464106321375865,
+    "crps_marginal": 0.05654561583114983,
+    "energy_score": 3.9535807010727075,
+    "variogram_score": 0.03485796279461059,
+    "seconds": 3.588016458990751
+  },
+  "chronos2": {
+    "crps_sum": 0.015138790513429696,
+    "crps_marginal": 0.03989102493198781,
+    "energy_score": 2.453357100186901,
+    "variogram_score": 0.01889469189007227,
+    "seconds": 56.31719462500769
+  },
+  "chronos2_mv": {
+    "crps_sum": 0.015007512622508913,
+    "crps_marginal": 0.04030419948063726,
+    "energy_score": 2.410517005980341,
+    "variogram_score": 0.018841593019667053,
+    "seconds": 57.37277729201014
+  }
+}
