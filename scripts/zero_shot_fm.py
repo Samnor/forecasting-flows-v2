@@ -1,0 +1,84 @@
+"""E3: zero-shot 2026 foundation models on the V1 test windows, scored with the same metrics.
+
+Each adapter returns marginal quantiles [Q, H, N] for one test window; fflows.copula turns them
+into joint samples so CRPS-sum / energy / variogram scores are comparable with the flow models.
+
+STATUS: skeleton. Adapters are TODO until each package's current inference API is checked
+against its README (they changed several times during 2025-26). Keep the interface fixed.
+
+Contamination warning: Electricity and Solar (or close variants) are in several FM pretraining
+corpora (e.g. Chronos-2 trained on part of GIFT-Eval's training data). Report this next to
+every FM number; see docs/research-plan.md, E3.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from fflows.copula import fit_correlation, sample_from_quantiles
+from fflows.data import load_dataset
+from fflows.metrics import all_metrics
+
+
+def chronos2(context: np.ndarray, horizon: int, levels: np.ndarray) -> np.ndarray:
+    """amazon/chronos-2 via `chronos-forecasting>=2`. Supports multivariate via group attention:
+    pass all N series as one multivariate item so it can use cross-series information."""
+    raise NotImplementedError("TODO: wire up Chronos2Pipeline (check README for predict API)")
+
+
+def timesfm3(context: np.ndarray, horizon: int, levels: np.ndarray) -> np.ndarray:
+    """google/timesfm-3.0-pytorch. Multivariate mode alternates temporal and variate attention;
+    outputs 9 quantiles (0.1..0.9), so the copula tails are clamped at those levels."""
+    raise NotImplementedError("TODO: wire up TimesFM-3 (HF google/timesfm-3.0-pytorch)")
+
+
+def timestral(context: np.ndarray, horizon: int, levels: np.ndarray) -> np.ndarray:
+    """mistralai/timestral (5M-209M). 21 quantiles 0.01..0.99, variate attention every 4th block."""
+    raise NotImplementedError("TODO: wire up Timestral (HF mistralai/timestral collection)")
+
+
+def seasonal_naive(context: np.ndarray, horizon: int, levels: np.ndarray, period: int = 24):
+    """Reference baseline that runs today: seasonal naive + empirical residual quantiles."""
+    resid = context[period:] - context[:-period]
+    base = np.stack([context[-period + (h % period)] for h in range(horizon)])  # [H, N]
+    q = np.quantile(resid, levels, axis=0)  # [Q, N]
+    return np.clip(base[None] + q[:, None], 0, None)
+
+
+MODELS = {"chronos2": chronos2, "timesfm3": timesfm3, "timestral": timestral,
+          "seasonal_naive": seasonal_naive}
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--dataset", default="synthetic")
+    p.add_argument("--models", nargs="+", default=["seasonal_naive"])
+    p.add_argument("--context", type=int, default=512)
+    p.add_argument("--num-samples", type=int, default=100)
+    p.add_argument("--out", default="results/e3_zero_shot.json")
+    a = p.parse_args()
+    ds = load_dataset(a.dataset)
+    levels = np.arange(1, 20) / 20.0
+    results = {}
+    for name in a.models:
+        targets, samples = [], []
+        try:
+            for i, w in enumerate(ds.test_windows):
+                ctx, fut = w[-a.context - ds.horizon : -ds.horizon], w[-ds.horizon :]
+                q = MODELS[name](ctx, ds.horizon, levels)
+                samples.append(sample_from_quantiles(levels, q, fit_correlation(ctx), a.num_samples, i))
+                targets.append(fut)
+            results[name] = all_metrics(targets, samples)
+        except NotImplementedError as e:
+            results[name] = {"error": str(e)}
+        print(name, results[name], flush=True)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(results, indent=2))
+
+
+if __name__ == "__main__":
+    main()

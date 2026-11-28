@@ -1,0 +1,37 @@
+[project]
+name = "fflows"
+version = "0.1.0"
+description = "V2 of 'Probabilistic Forecasting through Reformer Conditioned Normalizing Flows' (KTH 2022): 2026-era backbones, emission heads and foundation-model baselines."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "torch>=2.5",
+]
+
+[project.optional-dependencies]
+# Solar / Electricity in the exact versions used by Rasul et al. (2020) and the V1 thesis.
+data = ["gluonts>=0.15", "pandas>=2.0"]
+# CUDA-only efficient backbones (Triton kernels). Install on a Linux + NVIDIA box.
+cuda = ["flash-linear-attention", "mamba-ssm", "causal-conv1d", "pynvml"]
+# V1 continuity: the same Reformer implementation the thesis used.
+reformer = ["reformer-pytorch"]
+# Zero-shot foundation-model baselines (E3). Package names/versions: see docs/research-plan.md.
+fm = ["chronos-forecasting>=2.0", "pandas>=2.0"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+fflows-train = "fflows.train:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fflows"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

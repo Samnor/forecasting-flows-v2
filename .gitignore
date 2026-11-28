@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# experiment outputs
+runs/
+results/
+*.ckpt
+*.pt
+wandb/
+
+# gluonts dataset cache if redirected here
+data/
+
+.DS_Store
