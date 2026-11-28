@@ -10,9 +10,11 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 from fflows.train import Config, run_name
@@ -21,14 +23,23 @@ from fflows.train import Config, run_name
 # LSTM hyper-parameters follow Salinas et al. 2019 (2 layers x 40 cells), as Rasul et al. did.
 REFORMER = {"bucket_size": 12, "n_hashes": 4}
 MODELS = {
-    "lstm_maf": dict(backbone="lstm", d_model=40, num_layers=2),
-    "tmaf": dict(backbone="transformer"),
+    "lstm_maf": {"backbone": "lstm", "d_model": 40, "num_layers": 2},
+    "tmaf": {"backbone": "transformer"},
     # RMAF: reversible layers + LSH attention (V1's Reformer-MAF)
-    "rmaf": dict(backbone="reformer", backbone_kw=REFORMER),
+    "rmaf": {"backbone": "reformer", "backbone_kw": REFORMER},
     # V1's "LSH Transformer MAF": LSH attention, ordinary (non-reversible) residuals
-    "lsh_tmaf": dict(backbone="reformer", backbone_kw={**REFORMER, "reverse_thres": 10**9}),
+    "lsh_tmaf": {"backbone": "reformer", "backbone_kw": {**REFORMER, "reverse_thres": 10**9}},
     # V1 Exp 2: reversible residuals with LSH switched off (full shared-QK attention)
-    "rmaf_full": dict(backbone="reformer", backbone_kw={**REFORMER, "use_full_attn": True}),
+    "rmaf_full": {"backbone": "reformer", "backbone_kw": {**REFORMER, "use_full_attn": True}},
+    # ---- V2 candidates ----
+    "tmaf_jit": {"backbone": "transformer", "jitter": 0.05},  # MAF + dequantisation noise
+    "tmaf_fm": {"backbone": "transformer", "head": "flow_matching"},
+    "ssd_fm": {"backbone": "ssd", "num_heads": 4, "head": "flow_matching"},
+    "tmaf_fm_c168": {"backbone": "transformer", "head": "flow_matching", "context": 168},
+    "ssd_fm_c168": {"backbone": "ssd", "num_heads": 4, "head": "flow_matching", "context": 168},
+    "tmaf_fm_asinh": {"backbone": "transformer", "head": "flow_matching", "transform": "asinh"},
+    "ssd_fm_asinh": {"backbone": "ssd", "num_heads": 4, "head": "flow_matching", "transform": "asinh"},
+    "tmaf_asinh": {"backbone": "transformer", "transform": "asinh"},  # MAF in asinh space
 }
 
 
@@ -42,6 +53,15 @@ def grid(name: str) -> list[Config]:
         for m, layers, seed in itertools.product(["tmaf", "rmaf_full"], [3, 6], range(5)):
             out.append(Config(dataset="electricity", seed=seed, tag=m, epochs=20,
                               out="runs/v1_exp2", **{**MODELS[m], "num_layers": layers}))
+    elif name == "v2":  # new heads / backbones / longer context
+        for ds, m, seed in itertools.product(
+                ["solar", "electricity"],
+                ["tmaf_jit", "tmaf_fm", "ssd_fm", "tmaf_fm_c168", "ssd_fm_c168"], range(3)):
+            out.append(Config(dataset=ds, seed=seed, tag=m, out="runs/v2", **MODELS[m]))
+    elif name == "v2b":  # asinh-stabilised variants (after v2 showed FM failing on Electricity)
+        for ds, m, seed in itertools.product(["solar", "electricity"],
+                                             ["tmaf_fm_asinh", "ssd_fm_asinh", "tmaf_asinh"], range(3)):
+            out.append(Config(dataset=ds, seed=seed, tag=m, out="runs/v2", **MODELS[m]))
     else:
         raise SystemExit(f"unknown grid {name!r}")
     return out
@@ -60,31 +80,51 @@ def _cli_args(cfg: Config) -> list[str]:
     return args
 
 
-def _run_one(cfg: Config) -> str:
+def _run_one(cfg: Config, device: str | None = None, threads: int | None = None) -> str:
+    """Run one config unless done or claimed. Claiming is an atomic O_EXCL create of
+    <run>/claim, so several pools (e.g. an MPS pool and a CPU pool) can share a grid.
+    A run whose log.txt exists without a claim was started by an older runner: also skipped.
+    Delete <run>/claim and log.txt to retry a crashed run."""
     d = Path(cfg.out) / run_name(cfg)
     if (d / "results.json").exists():
         return f"skip {d.name}"
     d.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, "-m", "fflows.train", *_cli_args(cfg)]
+    if (d / "log.txt").exists() and not (d / "claim").exists():
+        return f"busy {d.name}"
+    try:
+        os.close(os.open(d / "claim", os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
+        return f"busy {d.name}"
+    args = _cli_args(cfg if device is None else replace(cfg, device=device))
+    env = dict(os.environ)
+    if threads:
+        env["OMP_NUM_THREADS"] = str(threads)
     with open(d / "log.txt", "w") as log:
-        rc = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT)
+        rc = subprocess.call([sys.executable, "-m", "fflows.train", *args], stdout=log,
+                             stderr=subprocess.STDOUT, env=env)
     return f"{'ok  ' if rc == 0 else f'FAIL({rc})'} {d.name}"
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("grid")
+    p.add_argument("grids", nargs="+")
     p.add_argument("--workers", type=int, default=3)
+    p.add_argument("--device", help="override device for this pool (e.g. cpu)")
+    p.add_argument("--threads", type=int, help="OMP/torch threads per run (CPU pools)")
+    p.add_argument("--reverse", action="store_true", help="take runs from the end of the grid")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
-    cfgs = grid(a.grid)
+    cfgs = [c for name in a.grids for c in grid(name)]
+    if a.reverse:
+        cfgs = cfgs[::-1]
     if a.dry_run:
         for c in cfgs:
             print(run_name(c))
         print(len(cfgs), "runs")
         return
     with ThreadPoolExecutor(a.workers) as ex:
-        for i, msg in enumerate(ex.map(_run_one, cfgs), 1):
+        runs = ex.map(lambda c: _run_one(c, a.device, a.threads), cfgs)
+        for i, msg in enumerate(runs, 1):
             print(f"[{i}/{len(cfgs)}] {msg}", flush=True)
 
 

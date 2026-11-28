@@ -38,6 +38,8 @@ class Config:
     num_heads: int = 8
     backbone_kw: dict = field(default_factory=dict)
     head_kw: dict = field(default_factory=dict)
+    jitter: float = 0.0  # training-target dequantisation noise (scaled units); 0 = Rasul et al.
+    transform: str = "none"  # "asinh": variance-stabilise scaled values (V2)
     epochs: int = 40
     batches_per_epoch: int = 100
     batch_size: int = 64
@@ -61,7 +63,8 @@ def _git_rev() -> str | None:
 def build_model(cfg: Config, ds) -> FlowForecaster:
     return FlowForecaster(ds.num_series, ds.num_time_features, cfg.backbone, cfg.head,
                           cfg.d_model, cfg.num_layers, cfg.num_heads, cfg.context, tuple(cfg.lags),
-                          backbone_kw=cfg.backbone_kw, head_kw=cfg.head_kw)
+                          backbone_kw=cfg.backbone_kw, head_kw=cfg.head_kw, jitter=cfg.jitter,
+                          transform=cfg.transform)
 
 
 def run_name(cfg: Config) -> str:

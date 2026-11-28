@@ -29,6 +29,10 @@ def build_backbone(name: str, d_model: int, num_layers: int, num_heads: int = 4,
         from .linear import FLABackbone
 
         return FLABackbone(d_model, num_layers, _FLA_LAYERS[name], num_heads=num_heads, **kw)
+    if name == "ssd":  # pure-PyTorch Mamba-2-style SSD; runs on CPU / MPS
+        from .ssd import SSDBackbone
+
+        return SSDBackbone(d_model, num_layers, num_heads, **kw)
     if name == "mamba2":
         from .linear import Mamba2Backbone
 
@@ -44,4 +48,4 @@ def build_backbone(name: str, d_model: int, num_layers: int, num_heads: int = 4,
     raise ValueError(f"unknown backbone {name!r}")
 
 
-BACKBONES = ["transformer", "lstm", *_FLA_LAYERS, "mamba2", "reformer", "xlstm"]
+BACKBONES = ["transformer", "lstm", "ssd", *_FLA_LAYERS, "mamba2", "reformer", "xlstm"]

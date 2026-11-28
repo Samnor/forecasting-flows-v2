@@ -117,3 +117,26 @@ def test_copula_reproduces_marginals_and_correlation():
     s = sample_from_quantiles(levels, q, R, num_samples=4000)
     assert np.corrcoef(s[:, 0, 0], s[:, 0, 1])[0, 1] > 0.8
     assert abs(np.median(s[:, 1, 0])) < 0.1
+
+
+# ---------- SSD backbone ----------
+
+def test_ssd_chunked_matches_recurrence():
+    from fflows.backbones.ssd import ssd_chunked, ssd_recurrent
+
+    torch.manual_seed(0)
+    q, k, v = (torch.randn(2, 3, 37, 8) for _ in range(3))
+    log_a = -torch.rand(2, 3, 37)
+    assert torch.allclose(ssd_chunked(q, k, v, log_a, chunk=8), ssd_recurrent(q, k, v, log_a),
+                          atol=1e-4)
+
+
+def test_ssd_backbone_is_causal():
+    from fflows.backbones import build_backbone
+
+    torch.manual_seed(0)
+    bb = build_backbone("ssd", 16, 2, 4, chunk=4).eval()
+    x = torch.randn(1, 13, 16)
+    x2 = x.clone()
+    x2[:, 9:] += 1.0
+    assert torch.allclose(bb(x2)[:, :9], bb(x)[:, :9], atol=1e-5)

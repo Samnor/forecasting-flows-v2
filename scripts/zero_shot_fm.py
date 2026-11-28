@@ -3,8 +3,8 @@
 Each adapter returns marginal quantiles [Q, H, N] for one test window; fflows.copula turns them
 into joint samples so CRPS-sum / energy / variogram scores are comparable with the flow models.
 
-STATUS: skeleton. Adapters are TODO until each package's current inference API is checked
-against its README (they changed several times during 2025-26). Keep the interface fixed.
+STATUS: Chronos-2 (univariate and multivariate-group modes) and seasonal naive work.
+TimesFM-3 / Timestral adapters are TODO (check each package's current inference API).
 
 Contamination warning: Electricity and Solar (or close variants) are in several FM pretraining
 corpora (e.g. Chronos-2 trained on part of GIFT-Eval's training data). Report this next to
@@ -15,19 +15,48 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from pathlib import Path
 
 import numpy as np
 
-from fflows.copula import fit_correlation, sample_from_quantiles
+from fflows.copula import (
+    fit_correlation,
+    pit_normal_scores,
+    residual_correlation,
+    sample_from_quantiles,
+)
 from fflows.data import load_dataset
 from fflows.metrics import all_metrics, history_scales
 
+_CACHE: dict = {}
 
-def chronos2(context: np.ndarray, horizon: int, levels: np.ndarray) -> np.ndarray:
-    """amazon/chronos-2 via `chronos-forecasting>=2`. Supports multivariate via group attention:
-    pass all N series as one multivariate item so it can use cross-series information."""
-    raise NotImplementedError("TODO: wire up Chronos2Pipeline (check README for predict API)")
+
+def _chronos2(context: np.ndarray, horizon: int, levels: np.ndarray, multivariate: bool):
+    """amazon/chronos-2 via `chronos-forecasting>=2`. Univariate mode forecasts each series alone;
+    multivariate mode passes all N series as one group so group attention shares information
+    across them. Returns quantiles [Q, H, N]."""
+    import torch
+    from chronos import Chronos2Pipeline
+
+    if "chronos2" not in _CACHE:
+        dev = "mps" if torch.backends.mps.is_available() else "cpu"
+        _CACHE["chronos2"] = Chronos2Pipeline.from_pretrained("amazon/chronos-2", device_map=dev)
+    pipe = _CACHE["chronos2"]
+    x = torch.tensor(context.T, dtype=torch.float32)  # [N, C]
+    inputs = x[None] if multivariate else x[:, None]  # (1, N, C) or (N, 1, C)
+    q, _ = pipe.predict_quantiles(inputs, prediction_length=horizon,
+                                  quantile_levels=[float(l) for l in levels])
+    q = torch.cat([t for t in q], dim=0) if not multivariate else q[0]  # [N, H, Q]
+    return q.permute(2, 1, 0).float().cpu().numpy()
+
+
+def chronos2(context, horizon, levels):
+    return _chronos2(context, horizon, levels, multivariate=False)
+
+
+def chronos2_mv(context, horizon, levels):
+    return _chronos2(context, horizon, levels, multivariate=True)
 
 
 def timesfm3(context: np.ndarray, horizon: int, levels: np.ndarray) -> np.ndarray:
@@ -49,8 +78,8 @@ def seasonal_naive(context: np.ndarray, horizon: int, levels: np.ndarray, period
     return np.clip(base[None] + q[:, None], 0, None)
 
 
-MODELS = {"chronos2": chronos2, "timesfm3": timesfm3, "timestral": timestral,
-          "seasonal_naive": seasonal_naive}
+MODELS = {"chronos2": chronos2, "chronos2_mv": chronos2_mv, "timesfm3": timesfm3,
+          "timestral": timestral, "seasonal_naive": seasonal_naive}
 
 
 def main():
@@ -59,21 +88,38 @@ def main():
     p.add_argument("--models", nargs="+", default=["seasonal_naive"])
     p.add_argument("--context", type=int, default=512)
     p.add_argument("--num-samples", type=int, default=100)
+    p.add_argument("--copula-context", type=int, default=168, help="steps used to fit the copula")
+    p.add_argument("--copula", choices=["gaussian", "residual", "independent"], default="gaussian")
+    p.add_argument("--backtest", type=int, default=14, help="backtest days for --copula residual")
+    p.add_argument("--shrinkage", type=float, default=0.3)
     p.add_argument("--out", default="results/e3_zero_shot.json")
     a = p.parse_args()
     ds = load_dataset(a.dataset)
-    levels = np.arange(1, 20) / 20.0
+    levels = np.array([0.01, *(np.arange(1, 20) / 20.0), 0.99])
     results = {}
     for name in a.models:
         targets, samples = [], []
+        t0 = time.perf_counter()
         try:
             for i, w in enumerate(ds.test_windows):
                 ctx, fut = w[-a.context - ds.horizon : -ds.horizon], w[-ds.horizon :]
-                q = MODELS[name](ctx, ds.horizon, levels)
-                samples.append(sample_from_quantiles(levels, q, fit_correlation(ctx), a.num_samples, i))
+                q = np.clip(MODELS[name](ctx, ds.horizon, levels), 0, None)  # data are >= 0
+                if a.copula == "gaussian":
+                    corr = fit_correlation(ctx[-a.copula_context :])
+                elif a.copula == "residual":  # correlation of the model's own backtest errors
+                    scores = []
+                    for k in range(1, a.backtest + 1):
+                        end = len(w) - ds.horizon - k * ds.horizon
+                        bq = MODELS[name](w[end - a.context : end], ds.horizon, levels)
+                        scores.append(pit_normal_scores(levels, bq, w[end : end + ds.horizon]))
+                    corr = residual_correlation(np.concatenate(scores), a.shrinkage)
+                else:
+                    corr = np.eye(ctx.shape[1])
+                samples.append(sample_from_quantiles(levels, q, corr, a.num_samples, i))
                 targets.append(fut)
             scales = [history_scales(w, ds.horizon) for w in ds.test_windows]
             results[name] = all_metrics(targets, samples, scales)
+            results[name]["seconds"] = time.perf_counter() - t0
         except NotImplementedError as e:
             results[name] = {"error": str(e)}
         print(name, results[name], flush=True)

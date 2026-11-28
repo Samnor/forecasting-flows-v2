@@ -99,7 +99,7 @@ def train_step_memory(model: torch.nn.Module, batch, device: torch.device) -> di
         torch.mps.empty_cache()
     base = _allocated(device)
     peak = [base]
-    sample = lambda *_: peak.append(_allocated(device))  # noqa: E731
+    sample = lambda *_: peak.append(_allocated(device))
     hooks = [m.register_forward_hook(sample) for m in model.modules()]
     hooks += [p.register_post_accumulate_grad_hook(sample)
               for p in model.parameters() if p.requires_grad]

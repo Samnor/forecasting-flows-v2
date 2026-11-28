@@ -37,3 +37,25 @@ def sample_from_quantiles(quantile_levels: np.ndarray, quantiles: np.ndarray, co
         for n in range(N):
             out[:, h, n] = np.interp(u[:, h, n], quantile_levels, qs[:, h, n])
     return out
+
+
+def pit_normal_scores(levels: np.ndarray, quantiles: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Probability-integral transform of observations through a quantile forecast, mapped to
+    standard-normal scores. levels [Q], quantiles [Q, H, N], y [H, N] -> [H, N]."""
+    qs = np.sort(quantiles, axis=0)
+    _, H, N = qs.shape
+    u = np.empty((H, N))
+    for h in range(H):
+        for n in range(N):
+            u[h, n] = np.interp(y[h, n], qs[:, h, n], levels, left=levels[0] / 2,
+                                right=1 - (1 - levels[-1]) / 2)
+    u = np.clip(u, 1e-4, 1 - 1e-4)
+    return np.sqrt(2) * torch.special.erfinv(torch.from_numpy(2 * u - 1)).numpy()
+
+
+def residual_correlation(scores: np.ndarray, shrinkage: float = 0.3) -> np.ndarray:
+    """Shrunk correlation of normal scores [M, N] (M backtest residual vectors)."""
+    z = (scores - scores.mean(0)) / (scores.std(0) + 1e-8)
+    R = (z.T @ z) / max(len(z) - 1, 1)
+    np.fill_diagonal(R, 1.0)
+    return (1 - shrinkage) * R + shrinkage * np.eye(R.shape[0])

@@ -32,9 +32,19 @@ class FlowForecaster(nn.Module):
     def __init__(self, num_series: int, num_time_features: int, backbone: str = "transformer",
                  head: str = "maf", d_model: int = 32, num_layers: int = 3, num_heads: int = 8,
                  context: int = 24, lags: tuple[int, ...] = (1, 24, 168),
-                 backbone_kw: dict | None = None, head_kw: dict | None = None):
+                 backbone_kw: dict | None = None, head_kw: dict | None = None,
+                 jitter: float = 0.0, transform: str = "none"):
         super().__init__()
         self.num_series, self.context, self.lags = num_series, context, tuple(lags)
+        # Dequantisation: Gaussian noise (std in scaled units) added to training targets only.
+        # Point masses (Solar's night-time zeros) otherwise let a flow collapse onto them.
+        self.jitter = jitter
+        # Optional variance-stabilising transform of scaled values (inputs and targets):
+        # "asinh" compresses rare extreme ratios (Electricity has series at ~900x their context
+        # scale) that otherwise dominate a squared-error objective such as flow matching.
+        if transform not in ("none", "asinh"):
+            raise ValueError(f"unknown transform {transform!r}")
+        self.transform = transform
         self.past_len = context + max(self.lags)
         self.in_proj = nn.Linear(num_series * (len(self.lags) + 1) + num_time_features, d_model)
         self.backbone = build_backbone(backbone, d_model, num_layers, num_heads, **(backbone_kw or {}))
@@ -45,8 +55,14 @@ class FlowForecaster(nn.Module):
         pos = torch.arange(self.past_len - self.context, stop, device=z.device)
         lagged = torch.cat([z[:, pos - lag] for lag in self.lags], dim=-1)  # [B, L, N * n_lags]
         s = scale.repeat(1, 1, len(self.lags))
-        feats = [lagged / s, torch.log1p(scale).expand(-1, len(pos), -1), tf[:, pos]]
+        feats = [self._fwd(lagged / s), torch.log1p(scale).expand(-1, len(pos), -1), tf[:, pos]]
         return self.in_proj(torch.cat(feats, dim=-1)), pos
+
+    def _fwd(self, y):
+        return torch.asinh(y) if self.transform == "asinh" else y
+
+    def _inv(self, y):
+        return torch.sinh(y) if self.transform == "asinh" else y
 
     def scale_of(self, past: torch.Tensor) -> torch.Tensor:
         return mean_scale(past[:, -self.context :])
@@ -55,7 +71,10 @@ class FlowForecaster(nn.Module):
         z = torch.cat([batch.past, batch.future], dim=1)  # [B, P + H, N]
         scale = self.scale_of(batch.past)
         x, pos = self._inputs(z, scale, batch.time_feat, z.shape[1])
-        return self.head.loss(z[:, pos] / scale, self.backbone(x))
+        target = self._fwd(z[:, pos] / scale)
+        if self.jitter > 0 and self.training:
+            target = target + self.jitter * torch.randn_like(target)
+        return self.head.loss(target, self.backbone(x))
 
     @torch.no_grad()
     def sample(self, batch: Batch, num_samples: int = 100) -> torch.Tensor:
@@ -72,6 +91,6 @@ class FlowForecaster(nn.Module):
         z = torch.cat([past, past[:, -1:].expand(-1, H, -1)], dim=1)
         for k in range(H):  # TODO: recurrent-state / KV caching for long horizons
             h = self.backbone(self._inputs(z, scale, tf, P + H)[0])[:, self.context + k]
-            z_next = self.head.sample(h) * scale[:, 0]  # predicts z[P + k]
+            z_next = self._inv(self.head.sample(h)) * scale[:, 0]  # predicts z[P + k]
             z = torch.cat([z[:, : P + k], z_next[:, None].expand(-1, H - k, -1)], dim=1)
         return z[:, P:].reshape(B, num_samples, H, N)
