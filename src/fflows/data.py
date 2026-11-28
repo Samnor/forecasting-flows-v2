@@ -22,6 +22,8 @@ class MultivariateSeries:
     test_windows: list[np.ndarray]  # each [T_i, N]; the last `horizon` steps are the target
     horizon: int
     periods: tuple[int, ...] = field(default=(24, 168))
+    train_offset: int = 0  # absolute time index (e.g. hours since epoch) of train[0]
+    test_offsets: list[int] | None = None  # same for each test window's row 0
 
     @property
     def num_series(self) -> int:
@@ -31,6 +33,24 @@ class MultivariateSeries:
     def num_time_features(self) -> int:
         return 2 * len(self.periods)
 
+    def test_offset(self, i: int) -> int:
+        return 0 if self.test_offsets is None else self.test_offsets[i]
+
+
+def _align_by_end(entries) -> tuple[np.ndarray, int]:
+    """Right-align series that share an end time; left-pad shorter ones with zeros
+    (as GluonTS' MultivariateGrouper does). Returns ([T, N], ordinal of row 0)."""
+    targets = [np.asarray(e["target"], dtype=np.float32) for e in entries]
+    starts = [e["start"].ordinal for e in entries]
+    ends = {s + len(t) for s, t in zip(starts, targets)}
+    if len(ends) != 1:
+        raise ValueError(f"series do not share an end time: {sorted(ends)[:5]}")
+    T = max(len(t) for t in targets)
+    out = np.zeros((T, len(targets)), dtype=np.float32)
+    for j, t in enumerate(targets):
+        out[T - len(t) :, j] = t
+    return out, ends.pop() - T
+
 
 def load_gluonts(name: str) -> MultivariateSeries:
     """Load solar_nips / electricity_nips as aligned [T, N] arrays (downloads on first use)."""
@@ -38,19 +58,22 @@ def load_gluonts(name: str) -> MultivariateSeries:
 
     ds = get_dataset(GLUONTS_NAMES.get(name, name))
     horizon = int(ds.metadata.prediction_length)
-    train = np.stack([np.asarray(e["target"], dtype=np.float32) for e in ds.train], axis=1)
+    train_entries = list(ds.train)
+    train, train_offset = _align_by_end(train_entries)
     n = train.shape[1]
-    # Test entries are the same series extended window by window; group them by length.
-    by_len: dict[int, list[np.ndarray]] = {}
+    # Test entries are the series extended window by window; group them by end time.
+    by_end: dict[int, list] = {}
     for e in ds.test:
-        t = np.asarray(e["target"], dtype=np.float32)
-        by_len.setdefault(len(t), []).append(t)
-    windows = []
-    for length, items in sorted(by_len.items()):
+        by_end.setdefault(e["start"].ordinal + len(e["target"]), []).append(e)
+    windows, offsets = [], []
+    for end, items in sorted(by_end.items()):
         if len(items) != n:
-            raise ValueError(f"test window of length {length} has {len(items)} series, expected {n}")
-        windows.append(np.stack(items, axis=1))
-    return MultivariateSeries(name, train, windows, horizon)
+            raise ValueError(f"test window ending at {end} has {len(items)} series, expected {n}")
+        w, off = _align_by_end(items)
+        windows.append(w)
+        offsets.append(off)
+    return MultivariateSeries(name, train, windows, horizon, train_offset=train_offset,
+                              test_offsets=offsets)
 
 
 def make_synthetic(
@@ -100,36 +123,38 @@ def time_features(index: torch.Tensor, periods: tuple[int, ...]) -> torch.Tensor
 
 @dataclass
 class Batch:
-    past: torch.Tensor  # [B, C, N]
+    past: torch.Tensor  # [B, P, N]   P = context + max(lags): history incl. lag look-back
     future: torch.Tensor  # [B, H, N]
-    time_feat: torch.Tensor  # [B, C + H, F]
+    time_feat: torch.Tensor  # [B, P + H, F]
 
     def to(self, device) -> Batch:
         return Batch(self.past.to(device), self.future.to(device), self.time_feat.to(device))
 
 
 class WindowSampler:
-    """Random training windows of length context + horizon from a [T, N] array."""
+    """Random training windows of length past_len + horizon from a [T, N] array."""
 
-    def __init__(self, data: np.ndarray, context: int, horizon: int, periods: tuple[int, ...]):
-        if data.shape[0] < context + horizon:
-            raise ValueError(f"series length {data.shape[0]} < context + horizon")
+    def __init__(self, data: np.ndarray, past_len: int, horizon: int, periods: tuple[int, ...],
+                 offset: int = 0):
+        if data.shape[0] < past_len + horizon:
+            raise ValueError(f"series length {data.shape[0]} < past_len + horizon")
         self.data = torch.from_numpy(np.ascontiguousarray(data))
-        self.context, self.horizon, self.periods = context, horizon, periods
+        self.past_len, self.horizon, self.periods, self.offset = past_len, horizon, periods, offset
 
     def sample(self, batch_size: int, generator: torch.Generator) -> Batch:
-        L = self.context + self.horizon
+        L = self.past_len + self.horizon
         starts = torch.randint(0, self.data.shape[0] - L + 1, (batch_size,), generator=generator)
         idx = starts[:, None] + torch.arange(L)[None]  # [B, L]
         win = self.data[idx]  # [B, L, N]
-        return Batch(win[:, : self.context], win[:, self.context :], time_features(idx, self.periods))
+        return Batch(win[:, : self.past_len], win[:, self.past_len :],
+                     time_features(idx + self.offset, self.periods))
 
 
-def eval_batch(window: np.ndarray, context: int, horizon: int, periods) -> Batch:
+def eval_batch(window: np.ndarray, past_len: int, horizon: int, periods, offset: int = 0) -> Batch:
     """The single evaluation example from one rolling test window."""
     T = window.shape[0]
-    if T < context + horizon:
-        raise ValueError(f"test window length {T} < context + horizon ({context + horizon})")
-    w = torch.from_numpy(np.ascontiguousarray(window[T - context - horizon :]))[None]
-    idx = torch.arange(T - context - horizon, T)[None]
-    return Batch(w[:, :context], w[:, context:], time_features(idx, periods))
+    if T < past_len + horizon:
+        raise ValueError(f"test window length {T} < past_len + horizon ({past_len + horizon})")
+    w = torch.from_numpy(np.ascontiguousarray(window[T - past_len - horizon :]))[None]
+    idx = torch.arange(T - past_len - horizon, T)[None] + offset
+    return Batch(w[:, :past_len], w[:, past_len:], time_features(idx, periods))

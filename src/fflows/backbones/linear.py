@@ -77,8 +77,9 @@ class ReformerBackbone(nn.Module):
         self.net = Reformer(dim=d_model, depth=num_layers, heads=num_heads, causal=True,
                             bucket_size=bucket_size, n_hashes=n_hashes, **kw)
         self.multiple = 2 * bucket_size
+        self.norm = nn.LayerNorm(d_model)  # final norm, as in the Transformer backbone
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         L = x.shape[1]
         pad = (-L) % self.multiple  # LSH needs L divisible by 2*bucket; right-pad is safe (causal)
-        return self.net(F.pad(x, (0, 0, 0, pad)))[:, :L]
+        return self.norm(self.net(F.pad(x, (0, 0, 0, pad)))[:, :L])

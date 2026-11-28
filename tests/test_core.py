@@ -60,7 +60,7 @@ def test_maf_sample_inverts_log_prob_direction():
     x = head.sample(cond)
     assert x.shape == (7, 5) and torch.isfinite(head.log_prob(x, cond)).all()
     # normalised density on 1-D: numeric integral ~ 1
-    head1 = MAFHead(dim=1, cond_dim=2, num_flows=2, hidden=8)
+    head1 = MAFHead(dim=1, cond_dim=2, num_flows=2, hidden=8).eval()
     grid = torch.linspace(-30, 30, 20001)[:, None]
     c = torch.zeros(len(grid), 2)
     p = head1.log_prob(grid, c).exp()
@@ -73,13 +73,13 @@ def test_maf_sample_inverts_log_prob_direction():
 @pytest.mark.parametrize("head", ["maf", "flow_matching", "gaussian"])
 def test_forecaster_loss_and_sample_shapes(backbone, head):
     ds = make_synthetic(num_series=4, length=400)
-    m = FlowForecaster(4, ds.num_time_features, backbone, head, d_model=32, num_layers=2,
+    m = FlowForecaster(4, ds.num_time_features, backbone, head, d_model=32, num_layers=2, num_heads=4,
                        head_kw={"steps": 4} if head == "flow_matching" else None)
-    b = WindowSampler(ds.train, 48, ds.horizon, ds.periods).sample(8, torch.Generator().manual_seed(0))
+    b = WindowSampler(ds.train, m.past_len, ds.horizon, ds.periods).sample(8, torch.Generator().manual_seed(0))
     loss = m.loss(b)
     loss.backward()
     assert torch.isfinite(loss)
-    s = m.sample(eval_batch(ds.test_windows[0], 48, ds.horizon, ds.periods), num_samples=3)
+    s = m.sample(eval_batch(ds.test_windows[0], m.past_len, ds.horizon, ds.periods), num_samples=3)
     assert s.shape == (1, 3, ds.horizon, 4)
 
 

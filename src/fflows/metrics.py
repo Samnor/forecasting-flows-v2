@@ -45,14 +45,24 @@ def crps_marginal(targets, samples, quantiles=QUANTILES) -> float:
                        for t, s in zip(_as_list(targets), _as_list(samples))])
 
 
-def energy_score(targets, samples, normalize: bool = True) -> float:
-    """Mean over windows and time steps of ES over the N-vector. With ``normalize`` each series
-    is divided by its mean |target| in the window so large series don't dominate."""
+def _normalized(targets, samples, scales):
+    """Divide each series by a per-window scale [N] (e.g. mean |history|) so that large series
+    don't dominate the multivariate scores. Zero / missing scales fall back to 1."""
+    targets, samples = _as_list(targets), _as_list(samples)
+    if scales is None:
+        return targets, samples
+    out_t, out_s = [], []
+    for t, s, w in zip(targets, samples, _as_list(scales)):
+        w = np.where(np.asarray(w) > 0, w, 1.0)
+        out_t.append(t / w)
+        out_s.append(s / w)
+    return out_t, out_s
+
+
+def energy_score(targets, samples, scales=None) -> float:
+    """Mean over windows and time steps of the energy score of the N-vector."""
     scores = []
-    for t, s in zip(_as_list(targets), _as_list(samples)):
-        if normalize:
-            w = np.abs(t).mean(axis=0, keepdims=True) + 1e-8
-            t, s = t / w, s / w
+    for t, s in zip(*_normalized(targets, samples, scales)):
         for k in range(t.shape[0]):
             x, y = s[:, k], t[k]  # [S, N], [N]
             term1 = np.linalg.norm(x - y[None], axis=-1).mean()
@@ -62,12 +72,9 @@ def energy_score(targets, samples, normalize: bool = True) -> float:
     return float(np.mean(scores))
 
 
-def variogram_score(targets, samples, p: float = 0.5, normalize: bool = True) -> float:
+def variogram_score(targets, samples, scales=None, p: float = 0.5) -> float:
     scores = []
-    for t, s in zip(_as_list(targets), _as_list(samples)):
-        if normalize:
-            w = np.abs(t).mean(axis=0, keepdims=True) + 1e-8
-            t, s = t / w, s / w
+    for t, s in zip(*_normalized(targets, samples, scales)):
         for k in range(t.shape[0]):
             y, x = t[k], s[:, k]
             vy = np.abs(y[:, None] - y[None]) ** p  # [N, N]
@@ -77,10 +84,16 @@ def variogram_score(targets, samples, p: float = 0.5, normalize: bool = True) ->
     return float(np.mean(scores))
 
 
-def all_metrics(targets, samples) -> dict[str, float]:
+def all_metrics(targets, samples, scales=None) -> dict[str, float]:
+    """``scales``: per-window [N] arrays used to normalise the energy / variogram scores."""
     return {
         "crps_sum": crps_sum(targets, samples),
         "crps_marginal": crps_marginal(targets, samples),
-        "energy_score": energy_score(targets, samples),
-        "variogram_score": variogram_score(targets, samples),
+        "energy_score": energy_score(targets, samples, scales),
+        "variogram_score": variogram_score(targets, samples, scales),
     }
+
+
+def history_scales(window: np.ndarray, horizon: int) -> np.ndarray:
+    """Mean |value| of each series over the observed part of a test window."""
+    return np.abs(window[:-horizon]).mean(axis=0)

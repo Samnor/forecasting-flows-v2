@@ -1,7 +1,11 @@
 """Train + evaluate one configuration; writes results.json to the run directory.
 
     fflows-train --dataset synthetic --backbone transformer --head maf --epochs 2
-    fflows-train --dataset electricity --backbone gated_deltanet --head flow_matching --seed 3
+    fflows-train --dataset electricity --backbone reformer --backbone-kw '{"use_full_attn": true}'
+
+Defaults follow Rasul et al. (2020) App. D / pytorch-ts TransformerTempFlow: context 24,
+lags [1, 24, 168], d_model 32, 8 heads, 3 layers, dropout 0.1, MAF(3 blocks, hidden 100),
+batch 64 x 100 batches/epoch, lr 1e-3, 100 forecast samples.
 """
 
 from __future__ import annotations
@@ -9,16 +13,17 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
-from dataclasses import asdict, dataclass
+import time
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
 import torch
 
 from .data import WindowSampler, eval_batch, load_dataset
-from .metrics import all_metrics
+from .metrics import all_metrics, history_scales
 from .model import FlowForecaster
-from .profiling import measure, pick_device
+from .profiling import measure, pick_device, train_step_memory
 
 
 @dataclass
@@ -26,19 +31,23 @@ class Config:
     dataset: str = "synthetic"
     backbone: str = "transformer"
     head: str = "maf"
-    context: int = 48  # V1 conditioning range; E1 sweeps this up to 10^4+
-    d_model: int = 128
+    context: int = 24
+    lags: list = field(default_factory=lambda: [1, 24, 168])
+    d_model: int = 32
     num_layers: int = 3
-    num_heads: int = 4
-    epochs: int = 20
+    num_heads: int = 8
+    backbone_kw: dict = field(default_factory=dict)
+    head_kw: dict = field(default_factory=dict)
+    epochs: int = 40
     batches_per_epoch: int = 100
-    batch_size: int = 32
+    batch_size: int = 64
     lr: float = 1e-3
     grad_clip: float = 1.0  # V1 had no clipping and lost many runs to NaN/inf
     num_samples: int = 100
     seed: int = 0
     device: str = "auto"
     out: str = "runs"
+    tag: str = ""
 
 
 def _git_rev() -> str | None:
@@ -49,68 +58,93 @@ def _git_rev() -> str | None:
         return None
 
 
+def build_model(cfg: Config, ds) -> FlowForecaster:
+    return FlowForecaster(ds.num_series, ds.num_time_features, cfg.backbone, cfg.head,
+                          cfg.d_model, cfg.num_layers, cfg.num_heads, cfg.context, tuple(cfg.lags),
+                          backbone_kw=cfg.backbone_kw, head_kw=cfg.head_kw)
+
+
+def run_name(cfg: Config) -> str:
+    base = f"{cfg.dataset}_{cfg.backbone}_{cfg.head}_c{cfg.context}_l{cfg.num_layers}"
+    return f"{base}{'_' + cfg.tag if cfg.tag else ''}_s{cfg.seed}"
+
+
 def run(cfg: Config) -> dict:
     torch.manual_seed(cfg.seed)
     np.random.seed(cfg.seed)
     device = pick_device(cfg.device)
     ds = load_dataset(cfg.dataset)
-    model = FlowForecaster(ds.num_series, ds.num_time_features, cfg.backbone, cfg.head,
-                           cfg.d_model, cfg.num_layers, cfg.num_heads).to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
-    sampler = WindowSampler(ds.train, cfg.context, ds.horizon, ds.periods)
+    model = build_model(cfg, ds).to(device)
+    opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
+    sampler = WindowSampler(ds.train, model.past_len, ds.horizon, ds.periods, ds.train_offset)
     gen = torch.Generator().manual_seed(cfg.seed)
 
     result: dict = {"config": asdict(cfg), "git": _git_rev(), "device": str(device),
                     "num_params": sum(p.numel() for p in model.parameters()), "failed": False}
+    result["memory"] = train_step_memory(model, sampler.sample(cfg.batch_size, gen).to(device), device)
     history = []
-    with measure(device) as train_stats:
-        for epoch in range(cfg.epochs):
-            model.train()
-            losses = []
-            for _ in range(cfg.batches_per_epoch):
-                loss = model.loss(sampler.sample(cfg.batch_size, gen).to(device))
-                if not torch.isfinite(loss):
-                    result["failed"] = True
-                    result["failure"] = f"non-finite loss at epoch {epoch}"
-                    break
-                opt.zero_grad(set_to_none=True)
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
-                opt.step()
-                losses.append(loss.item())
-            if result["failed"]:
+    t0 = time.perf_counter()
+    for epoch in range(cfg.epochs):
+        model.train()
+        losses = []
+        for _ in range(cfg.batches_per_epoch):
+            loss = model.loss(sampler.sample(cfg.batch_size, gen).to(device))
+            if not torch.isfinite(loss):
+                result["failed"] = True
+                result["failure"] = f"non-finite loss at epoch {epoch}"
                 break
-            history.append(float(np.mean(losses)))
-            print(f"epoch {epoch:3d}  loss {history[-1]:.4f}", flush=True)
-    result["train"] = {**train_stats, "loss_history": history}
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
+            opt.step()
+            losses.append(loss.item())
+        if result["failed"]:
+            break
+        history.append(float(np.mean(losses)))
+        if epoch % 5 == 0 or epoch == cfg.epochs - 1:
+            print(f"epoch {epoch:3d}  loss {history[-1]:.4f}  {time.perf_counter() - t0:.0f}s",
+                  flush=True)
+    result["train"] = {"seconds": time.perf_counter() - t0, "loss_history": history}
 
     if not result["failed"]:
         model.eval()
         targets, samples = [], []
         with measure(device) as eval_stats:
-            for w in ds.test_windows:
-                b = eval_batch(w, cfg.context, ds.horizon, ds.periods).to(device)
-                s = model.sample(b, cfg.num_samples)[0].float().cpu().numpy()  # [S, H, N]
-                samples.append(s)
-                targets.append(b.future[0].cpu().numpy())
+            for i, w in enumerate(ds.test_windows):
+                b = eval_batch(w, model.past_len, ds.horizon, ds.periods, ds.test_offset(i))
+                s = model.sample(b.to(device), cfg.num_samples)[0].float().cpu().numpy()
+                samples.append(s)  # [S, H, N]
+                targets.append(b.future[0].numpy())
+        # V1 counted runs with NaN/inf forecasts as failures; we also count forecasts that
+        # explode (beyond 100x the largest value seen in the window) and still report metrics.
+        limit = [100 * np.abs(w).max() + 1 for w in ds.test_windows]
         if not all(np.isfinite(s).all() for s in samples):
             result["failed"] = True
             result["failure"] = "non-finite forecast samples"
         else:
-            result["metrics"] = all_metrics(targets, samples)
+            result["exploded"] = bool(any(np.abs(s).max() > lim for s, lim in zip(samples, limit)))
+            scales = [history_scales(w, ds.horizon) for w in ds.test_windows]
+            result["metrics"] = all_metrics(targets, samples, scales)
         result["eval"] = eval_stats
 
-    run_dir = Path(cfg.out) / f"{cfg.dataset}_{cfg.backbone}_{cfg.head}_c{cfg.context}_s{cfg.seed}"
+    run_dir = Path(cfg.out) / run_name(cfg)
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "results.json").write_text(json.dumps(result, indent=2, default=float))
-    print(json.dumps({k: result.get(k) for k in ("metrics", "failed")}, default=float))
+    print(json.dumps({"run": run_name(cfg), "metrics": result.get("metrics"),
+                      "failed": result["failed"], "memory": result["memory"]}, default=float))
     return result
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     for name, default in asdict(Config()).items():
-        p.add_argument(f"--{name.replace('_', '-')}", type=type(default), default=default)
+        flag = f"--{name.replace('_', '-')}"
+        if isinstance(default, dict):
+            p.add_argument(flag, type=json.loads, default=default, help="JSON object")
+        elif isinstance(default, list):
+            p.add_argument(flag, type=int, nargs="+", default=default)
+        else:
+            p.add_argument(flag, type=type(default), default=default)
     run(Config(**vars(p.parse_args(argv))))
 
 

@@ -35,7 +35,8 @@ class CausalSelfAttention(nn.Module):
         B, L, D = x.shape
         q, k, v = self.qkv(x).view(B, L, 3, self.h, D // self.h).permute(2, 0, 3, 1, 4)
         y = F.scaled_dot_product_attention(
-            q, k, v, is_causal=True, dropout_p=self.dropout if self.training else 0.0
+            q, k, v, is_causal=True,
+            dropout_p=self.dropout if self.training and torch.is_grad_enabled() else 0.0
         )
         return self.out(y.transpose(1, 2).reshape(B, L, D))
 

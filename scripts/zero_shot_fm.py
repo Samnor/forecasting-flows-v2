@@ -21,7 +21,7 @@ import numpy as np
 
 from fflows.copula import fit_correlation, sample_from_quantiles
 from fflows.data import load_dataset
-from fflows.metrics import all_metrics
+from fflows.metrics import all_metrics, history_scales
 
 
 def chronos2(context: np.ndarray, horizon: int, levels: np.ndarray) -> np.ndarray:
@@ -72,7 +72,8 @@ def main():
                 q = MODELS[name](ctx, ds.horizon, levels)
                 samples.append(sample_from_quantiles(levels, q, fit_correlation(ctx), a.num_samples, i))
                 targets.append(fut)
-            results[name] = all_metrics(targets, samples)
+            scales = [history_scales(w, ds.horizon) for w in ds.test_windows]
+            results[name] = all_metrics(targets, samples, scales)
         except NotImplementedError as e:
             results[name] = {"error": str(e)}
         print(name, results[name], flush=True)
