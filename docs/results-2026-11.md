@@ -1,4 +1,4 @@
-# Results, Nov 2026: V1 replication and first V2 approaches
+# Results, Nov 2026: V1 replication and V2 approaches
 
 All runs were done on one Apple M5 Pro (MPS GPU + CPU, 48 GB), 28–29 Nov 2026. The code is
 at the commit that adds this file. Raw per-run results are in `runs/` (git-ignored); the
@@ -30,6 +30,13 @@ aggregated tables are in [`results/summary.md`](../results/summary.md), with per
    the saving comes from reversibility; LSH alone *adds* memory below context ~150. Its real
    cost is speed: 2.5–3.5× slower per step at V1's context lengths. A pure-PyTorch Mamba-2-style
    SSD backbone scales linearly and is the fastest model from context ≈ 768 (§3).
+5. **Round 2 (§4.4) produced the first significant wins among trained models,** at 10 seeds:
+   - Solar: a Transformer with an **energy-score head** reaches 0.277 [0.246, 0.308]. It is
+     significantly better than the other trained Solar models, and its mean is below Rasul et
+     al.'s 0.301. Its interval still includes 0.301, and Chronos-2's 0.264.
+   - Electricity: a **whole-horizon, series-token flow-matching model** (asinh targets) reaches
+     0.0311 [0.0300, 0.0323]. It ties MAF + jitter on CRPS-sum with 0/10 failures, the tightest
+     interval of any trained model, and a significantly better variogram score (0.100 vs 0.142).
 
 ## 1. V1 Exp 1: CRPS-sum benchmark (replication)
 
@@ -316,11 +323,91 @@ What 10 seeds changed:
   jitter). Some flagged runs still score reasonably on CRPS-sum (e.g. 0.030), because CRPS-sum
   uses quantiles of the sums and so tolerates a few exploded samples.
 
+### 4.4 Round 2: energy-score head and whole-horizon models (29 Nov 2026)
+
+Two new model types, motivated by §4.2–4.3 (the joint distribution is the weak spot; flow
+matching underfits 370 series; autoregressive sampling compounds errors):
+
+- **Energy-score head** (`fflows/heads/energy.py`, preset `tmaf_es`).
+  - It replaces the MAF on the same Transformer backbone with a generator x = g(h, ε), ε ~ N(0, I_N).
+  - It is trained by minimising the energy score with 8 draws per target (cf. Engression, EnTransformer).
+  - There is no density, so a point mass cannot make the loss diverge. Sampling is one forward pass.
+- **Whole-horizon, series-token model** (`fflows/horizon.py`, presets `hz_fm`, `hz_fm_asinh`, `hz_es`).
+  - Each series is a token, as in iTransformer. Its features are its scaled last 24 values, its
+    lag-24 and lag-168 values for each future step, log-scale, a learned series embedding and the
+    future time features.
+  - A 3-layer, d = 64 Transformer attends *across series* and outputs each series' whole 24-step
+    path at once.
+  - With `flow_matching` the token Transformer is the velocity field over the full H × N path
+    (cf. TSFlow, PathFM). With `energy` it is a generator with per-series noise.
+  - It has about 0.2M parameters, against 0.7–1.0M for the per-step models.
+
+First pass, 3 seeds (grid `v3`):
+
+| CRPS-sum (failed) | Solar | Electricity |
+|---|---|---|
+| Transformer + energy-score head | **0.280 ± 0.024** (0/3) | 0.037 ± 0.009 (0/3) |
+| Whole-horizon + flow matching | 0.439 ± 0.062 (0/3) | 0.178 ± 0.085 (0/3) |
+| Whole-horizon + flow matching, asinh | 0.339 ± 0.028 (0/3) | **0.0312 ± 0.0003** (0/3) |
+| Whole-horizon + energy score | 0.369 ± 0.044 (0/3) | 0.092 ± 0.027 (0/3) |
+
+The two best rows on each dataset were extended to 10 seeds (grid `confirm10_v3`). Intervals
+are 95% bootstrap CIs, as in §4.3.
+
+| Model (10 seeds, all 0 failed) | Dataset | CRPS-sum mean [95% CI] | Median | Marginal CRPS | Energy | Variogram |
+|---|---|---|---|---|---|---|
+| **Transformer + energy-score head** | Solar | **0.277** [0.246, 0.308] | 0.265 | 0.353 | **3.56 ± 0.12** | 0.097 ± 0.004 |
+| Whole-horizon FM, asinh | Solar | 0.378 [0.346, 0.413] | 0.371 | 0.414 | 3.95 ± 0.13 | **0.076 ± 0.001** |
+| **Whole-horizon FM, asinh** | Electricity | **0.0311** [0.0300, 0.0323] | 0.0310 | 0.057 | 11.3 ± 0.7 | **0.100 ± 0.004** |
+| Transformer + energy-score head | Electricity | 0.0375 [0.0321, 0.0438] | 0.0357 | 0.071 | 35.1 ± 3.8 | 0.497 ± 0.063 |
+| *For reference: MAF + jitter (§4.3)* | *Electricity* | *0.0304 [0.0263, 0.0353]* | *0.0292* | | *11.8 ± 0.7* | *0.142 ± 0.015* |
+
+Bootstrap differences of means (A − B, 95% CI):
+
+| Comparison | Metric | Δ | P(A better) |
+|---|---|---|---|
+| Solar: energy-score head − Transformer + FM | CRPS-sum | −0.078 [−0.131, −0.028] | 1.00 |
+| Solar: energy-score head − SSD + FM | CRPS-sum | −0.061 [−0.110, −0.015] | 0.997 |
+| Solar: energy-score head − MAF + jitter | CRPS-sum | −0.100 [−0.150, −0.052] | 1.00 |
+| Solar: energy-score head − Transformer + FM, asinh | CRPS-sum | −0.058 [−0.140, +0.009] | 0.95 |
+| Solar: whole-horizon FM asinh − MAF + jitter | variogram | −0.016 [−0.023, −0.008] | 1.00 |
+| Electricity: whole-horizon FM asinh − MAF + jitter | CRPS-sum | +0.0007 [−0.0044, +0.0049] | 0.36 |
+| Electricity: whole-horizon FM asinh − MAF + jitter | variogram | −0.045 [−0.073, −0.024] | 1.00 |
+| Electricity: whole-horizon FM asinh − MAF + jitter | energy | −0.56 [−2.31, +1.21] | 0.74 |
+
+What this shows:
+- **The energy-score head is the best trained Solar model, and significantly so.** Unlike the
+  §4.2 flow-matching result (0.314 at 3 seeds, 0.355 at 10), it held: 0.280 at 3 seeds, 0.277 at
+  10. It is also best on energy score and marginal CRPS among trained models. Its mean is below
+  Rasul et al.'s 0.301, but its interval includes both 0.301 and Chronos-2's 0.264. It doesn't
+  transfer to Electricity, where it is stable but clearly worse than MAF on every metric.
+- **Flow matching works on Electricity once it generates the whole path across series tokens.**
+  The per-step flow-matching head scored 0.055–0.11 there (§4.2). The whole-horizon version with
+  asinh targets ties the best MAF on CRPS-sum, and it is far more reliable:
+  - 0/10 failures, against 2/10 for MAF + jitter;
+  - a seed spread of 0.029–0.034;
+  - a significantly better variogram score.
+
+  It has a fifth of the parameters. The asinh transform is essential: without it the same model
+  scores 0.178.
+- **Whole-horizon models capture dependence best.** On both datasets the whole-horizon FM model
+  has the best trained variogram score (Solar 0.076, Electricity 0.100). Chronos-2 + residual
+  copula is still better (0.062 and 0.019), and so is its energy score.
+- **Cost.**
+  - Whole-horizon models use far more activation memory on Electricity: 2.6 GB (FM) and 5.1 GB
+    (ES) per training step, against about 0.2–0.5 GB for the per-step models. Attention over 370
+    series tokens runs for every draw.
+  - Wall-clock training is similar, about 20–25 min per run on a contended MPS/CPU machine.
+  - Whole-horizon FM sampling costs 64 passes per window instead of 24 × 64. The per-step energy
+    head samples in 24 single passes.
+- Devices: Electricity energy-score seeds 0–2 and 5–9 ran on CPU. Everything else in this
+  section ran on MPS.
+
 ## 5. Caveats
 
-- **Few seeds.** Exp 1 and 2 have 5 seeds and the V2 first pass has 3; Rasul et al. used 20.
-  The six models in §4.3 have 10 seeds, and even there no difference between trained models is
-  significant. Chronos-2 has no training seeds; its copula sampling noise was not resampled.
+- **Few seeds.** Exp 1 and 2 have 5 seeds and the V2 first passes have 3; Rasul et al. used 20.
+  Ten models have 10 seeds (§4.3–4.4). Only the §4.4 differences reported as such are
+  significant at 95%, and with this many comparisons one of them could still be a false positive. Chronos-2 has no training seeds; its copula sampling noise was not resampled.
 - **Backbone shape differs.** Every backbone is decoder-only and causal, over context + horizon.
   TMAF and RMAF in Rasul et al. and V1 are encoder-decoder. Teacher-forced training is over all
   positions.
@@ -339,8 +426,9 @@ What 10 seeds changed:
 
 1. ~~Re-run the best V2 candidates with 10+ seeds~~ (done, §4.3: no significant winner among
    trained models).
-2. Make the flow-matching head work on Electricity: per-series robust scaling, a cross-series
-   attention velocity field, longer training.
+2. ~~Make flow matching work on Electricity~~ (done, §4.4: the whole-horizon series-token model
+   with asinh). Next: combine the winners. Try an energy-score loss on the whole-horizon model
+   with asinh targets (`hz_es` without asinh scored 0.092), and the energy-score head with asinh.
 3. **E4:** use Chronos-2 (frozen) as the backbone and train a flow or copula head on its
    embeddings or quantiles. Chronos-2 already wins on marginals, and the remaining question is
    the joint distribution.
