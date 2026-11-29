@@ -46,6 +46,55 @@ def fmt(xs, digits=4):
     return f"{xs.mean():.{digits}f} ± {xs.std(ddof=1) / np.sqrt(len(xs)):.{digits}f}"
 
 
+def _mean(xs):
+    xs = [x for x in xs if np.isfinite(x)]
+    return f"{np.mean(xs):.4f}" if xs else "–"
+
+
+def boot_ci(xs, reps=10000, seed=0):
+    """Percentile bootstrap 95% CI of the mean over seeds (non-finite values dropped)."""
+    xs = np.asarray([x for x in xs if np.isfinite(x)])
+    if len(xs) < 2:
+        return "–"
+    rng = np.random.default_rng(seed)
+    means = xs[rng.integers(0, len(xs), (reps, len(xs)))].mean(1)
+    lo, hi = np.percentile(means, [2.5, 97.5])
+    return f"[{lo:.4f}, {hi:.4f}]"
+
+
+def wilson(k, n, z=1.96):
+    """Wilson 95% interval for a failure rate k/n."""
+    if n == 0:
+        return "–"
+    c = (k / n + z * z / (2 * n)) / (1 + z * z / n)
+    h = z / (1 + z * z / n) * np.sqrt(k / n * (1 - k / n) / n + z * z / (4 * n * n))
+    return f"{max(0, c - h):.0%}–{min(1, c + h):.0%}"
+
+
+def confirm_table(rows, dataset, min_runs=10):
+    """Headline table for models with >= min_runs seeds: bootstrap CIs and failure-rate CIs."""
+    groups = defaultdict(list)
+    for r in rows:
+        if r["dataset"] == dataset:
+            groups[r["model"]].append(r)
+    lines = [f"### {dataset} (models with ≥{min_runs} seeds)", "",
+             ("| model | runs | failed (95% CI) | CRPS-sum all runs, mean [95% CI] "
+             "| CRPS-sum ok runs, mean [95% CI] | median | energy (ok) | variogram (ok) |"),
+             "|---|---|---|---|---|---|---|---|"]
+    for model, rs in sorted(groups.items()):
+        if len(rs) < min_runs:
+            continue
+        ok = [r for r in rs if not r["failed"]]
+        k = sum(r["failed"] for r in rs)
+        cs, cok = [r["crps_sum"] for r in rs], [r["crps_sum"] for r in ok]
+        lines.append(
+            f"| {model} | {len(rs)} | {k} ({wilson(k, len(rs))}) "
+            f"| {_mean(cs)} {boot_ci(cs)} | {_mean(cok)} {boot_ci(cok)} "
+            f"| {np.nanmedian(cs):.4f} | {fmt([r['energy_score'] for r in ok], 3)} "
+            f"| {fmt([r['variogram_score'] for r in ok], 4)} |")
+    return "\n".join(lines)
+
+
 def table(rows, dataset):
     groups = defaultdict(list)
     for r in rows:
@@ -74,7 +123,8 @@ def main():
     p.add_argument("--out")
     a = p.parse_args()
     rows = load(a.dirs)
-    md = "\n\n".join(table(rows, ds) for ds in sorted({r["dataset"] for r in rows}))
+    dsets = sorted({r["dataset"] for r in rows})
+    md = "\n\n".join([*(confirm_table(rows, ds) for ds in dsets), *(table(rows, ds) for ds in dsets)])
     print(md)
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)

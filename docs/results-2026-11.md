@@ -16,11 +16,14 @@ aggregated tables are in [`results/summary.md`](../results/summary.md), with per
    - Solar: the MAF collapses onto the night-time zeros and 18 of 20 runs explode.
    - Electricity: Transformer-MAF is stable at 0.032 ± 0.003. The Reformer variants explode in
      3–4 of 5 runs.
-3. **Flow matching fixes Solar but not Electricity.**
-   - Solar: a flow-matching head gives 0.314 ± 0.018 with no failures, close to Rasul et al.'s
-     0.301.
-   - Electricity: the same head reaches only 0.06–0.11, so the MAF remains the better trained
-     head there.
+3. **Flow matching fixes Solar's stability, not Electricity's accuracy.** With 10 seeds (§4.3):
+   - Solar: the four best trained models all land at 0.34–0.38 CRPS-sum with 0/10 failures
+     each, and their 95% CIs overlap. That is better than V1's 0.394 but not better than
+     Rasul et al.'s 0.301. The 3-seed 0.314 for Transformer + flow matching was a lucky draw;
+     at 10 seeds it is 0.355 [0.318, 0.399].
+   - Electricity: the flow-matching head reaches only 0.06–0.11, so the MAF remains the better
+     trained head. Over 10 seeds MAF + jitter is 0.030 [0.026, 0.035] and plain MAF is 0.036
+     [0.029, 0.043], a difference that is not significant. Neither reaches V1's 0.025.
 4. **V1's memory conclusion reverses.** V1 found the Reformer used 7–8× more memory. Measured
    from the allocator over a whole training step, the reversible Reformer keeps 3.5–9× *less*
    backbone activation memory than the Transformer, and about 100× less at context 3072. All of
@@ -232,7 +235,7 @@ So Chronos-2 wins on every metric, on both datasets, without any training. Notes
 - **Cost:** 17–57 s per dataset for all 7 windows on MPS. The residual copula adds 14 backtest
   forecasts per window (4–17 min).
 
-### 4.2 Trained models with 2026-style components (3 seeds each)
+### 4.2 Trained models with 2026-style components (first pass, 3 seeds each; see §4.3 for 10 seeds)
 
 | CRPS-sum (failed runs) | Solar | Electricity |
 |---|---|---|
@@ -246,8 +249,8 @@ So Chronos-2 wins on every metric, on both datasets, without any training. Notes
 | Transformer-MAF, asinh | NaN (3/3) | NaN (3/3) |
 
 Findings:
-- **Flow matching is the robust head on Solar.** It is stable on every seed, and 0.314 nearly
-  matches Rasul et al.'s 0.301. It doesn't care about point masses: it regresses a velocity field
+- **Flow matching is the robust head on Solar.** It is stable on every seed. The 3-seed 0.314
+  looked close to Rasul et al.'s 0.301, but did not hold up at 10 seeds (§4.3). It doesn't care about point masses: it regresses a velocity field
   instead of maximising a density that can collapse. Sampling is also cheap: 32 midpoint steps,
   i.e. 64 MLP evaluations per time step, against 3 × N sequential MADE passes for the MAF.
 - **Flow matching underfits on Electricity**: marginal CRPS is about 0.24 against 0.06 for the
@@ -267,17 +270,65 @@ Findings:
   Electricity. With only 7009 training steps on Solar, more context mostly means fewer distinct
   windows and more overfitting.
 
+### 4.3 Ten-seed confirmation (29 Nov 2026)
+
+The most promising models were extended to 10 seeds (seeds 0–9; earlier seeds reused; grid
+`confirm10` in `scripts/run_grid.py`). Intervals are 95% percentile-bootstrap CIs of the mean
+over seeds (all runs, failed ones included); failure-rate intervals are Wilson 95%. Full table:
+the first two sections of [`results/summary.md`](../results/summary.md).
+
+| Model (10 seeds) | Dataset | Failed | CRPS-sum mean [95% CI] | Median | Energy | Variogram |
+|---|---|---|---|---|---|---|
+| Transformer + FM, asinh | Solar | 0 (0–28%) | 0.335 [0.281, 0.413] | **0.292** | 4.03 ± 0.28 | 0.125 ± 0.007 |
+| SSD + FM | Solar | 0 (0–28%) | **0.338** [0.308, 0.377] | 0.314 | 4.16 ± 0.13 | 0.131 ± 0.006 |
+| Transformer + FM | Solar | 0 (0–28%) | 0.355 [0.318, 0.399] | 0.334 | 4.26 ± 0.18 | 0.132 ± 0.006 |
+| Transformer-MAF + jitter | Solar | 0 (0–28%) | 0.377 [0.342, 0.417] | 0.377 | 4.17 ± 0.18 | **0.091 ± 0.004** |
+| Transformer-MAF + jitter | Electricity | 2 (6–51%) | **0.030** [0.026, 0.035] | 0.029 | 11.8 ± 0.7 | 0.142 ± 0.015 |
+| Transformer-MAF | Electricity | 1 (2–40%) | 0.036 [0.029, 0.043] | 0.031 | 13.8 ± 4.8 | 0.123 ± 0.054 |
+| *Chronos-2, zero-shot (§4.1)* | *Solar* | – | *0.264* | | | |
+| *Chronos-2, zero-shot (§4.1)* | *Electricity* | – | *0.0150* | | | |
+
+Bootstrap differences of means (A − B, 95% CI):
+
+| Comparison | Δ CRPS-sum | P(A better) |
+|---|---|---|
+| Electricity: MAF + jitter − MAF | −0.0053 [−0.0137, +0.0029] | 0.90 |
+| Solar: SSD + FM − Transformer + FM | −0.017 [−0.071, +0.037] | 0.73 |
+| Solar: Transformer + FM asinh − Transformer + FM | −0.019 [−0.091, +0.066] | 0.70 |
+| Solar: Transformer + FM − MAF + jitter | −0.023 [−0.077, +0.034] | 0.79 |
+| Solar: SSD + FM − MAF + jitter | −0.039 [−0.090, +0.013] | 0.93 |
+
+What 10 seeds changed:
+- **The 3-seed ranking on Solar was noise.** Transformer + FM drifted from 0.314 to 0.355. Seed
+  spread is wide: single runs range 0.26–0.62, and one or two bad seeds per model dominate the
+  mean. Medians (0.29–0.38) are the more stable summary.
+- **No trained model is significantly better than another** on either dataset. The leanings
+  (SSD + FM and asinh-FM on Solar, jitter on Electricity) are suggestive at best.
+- **The metrics disagree on Solar.** MAF + jitter is last on CRPS-sum but clearly best on the
+  variogram score (0.091 against ~0.13, with non-overlapping s.e.), i.e. it captures
+  cross-series dependence better while its sums are worse calibrated. This is the kind of
+  disagreement the CRPS-sum literature warns about.
+- **Against the references:** every Solar model beats V1's 0.394 on average, but only SSD + FM's
+  CI lies entirely below it (V1's number is itself a best-20-of-30 mean). None reaches Rasul et
+  al.'s 0.301 on average. On Electricity, both MAF variants stay above V1's 0.025 and Rasul's
+  0.0207. Chronos-2 zero-shot lies below every trained model's CI on both datasets.
+- **Electricity failures persist.** Flagged sample explosions in 1/10 (MAF) and 2/10 (MAF +
+  jitter). Some flagged runs still score reasonably on CRPS-sum (e.g. 0.030), because CRPS-sum
+  uses quantiles of the sums and so tolerates a few exploded samples.
+
 ## 5. Caveats
 
-- **Few seeds.** Exp 1 and 2 have 5 seeds and V2 has 3; Rasul et al. used 20. Many differences
-  above are within noise. That's why failure counts and medians are reported alongside means.
+- **Few seeds.** Exp 1 and 2 have 5 seeds and the V2 first pass has 3; Rasul et al. used 20.
+  The six models in §4.3 have 10 seeds, and even there no difference between trained models is
+  significant. Chronos-2 has no training seeds; its copula sampling noise was not resampled.
 - **Backbone shape differs.** Every backbone is decoder-only and causal, over context + horizon.
   TMAF and RMAF in Rasul et al. and V1 are encoder-decoder. Teacher-forced training is over all
   positions.
 - **One test protocol.** 7 rolling windows × 24 steps, 100 samples, CRPS-sum computed as
   GluonTS `m_sum_mean_wQuantileLoss`. The energy and variogram scores normalise each series by
   its mean |history| in that window.
-- **Mixed devices.** MPS and CPU runs of the same config differ slightly numerically. Each run
+- **Mixed devices.** MPS and CPU runs of the same config differ slightly numerically (in §4.3,
+  Electricity MAF + jitter seeds 3–9 and MAF seed 9 ran on CPU). Each run
   records its device. Wall-clock times inside the grids are contended (up to 10 concurrent
   runs); use §3 for speed.
 - **TimesFM-3, Timestral, TiRex not run yet** (adapters TODO). The CUDA-only backbones
@@ -286,8 +337,8 @@ Findings:
 
 ## 6. Suggested next steps
 
-1. Re-run the best V2 candidates with 10+ seeds: TMAF + jitter on Electricity, and Transformer +
-   flow matching on Solar.
+1. ~~Re-run the best V2 candidates with 10+ seeds~~ (done, §4.3: no significant winner among
+   trained models).
 2. Make the flow-matching head work on Electricity: per-series robust scaling, a cross-series
    attention velocity field, longer training.
 3. **E4:** use Chronos-2 (frozen) as the backbone and train a flow or copula head on its

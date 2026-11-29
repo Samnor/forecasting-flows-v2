@@ -62,6 +62,13 @@ def grid(name: str) -> list[Config]:
         for ds, m, seed in itertools.product(["solar", "electricity"],
                                              ["tmaf_fm_asinh", "ssd_fm_asinh", "tmaf_asinh"], range(3)):
             out.append(Config(dataset=ds, seed=seed, tag=m, out="runs/v2", **MODELS[m]))
+    elif name == "confirm10":  # extend the best models to 10 seeds (earlier seeds are reused)
+        for ds, m, d in [("solar", "tmaf_fm", "runs/v2"), ("solar", "tmaf_fm_asinh", "runs/v2"),
+                         ("solar", "tmaf_jit", "runs/v2"), ("solar", "ssd_fm", "runs/v2"),
+                         ("electricity", "tmaf", "runs/v1_exp1"),
+                         ("electricity", "tmaf_jit", "runs/v2")]:
+            for seed in range(10):
+                out.append(Config(dataset=ds, seed=seed, tag=m, out=d, **MODELS[m]))
     else:
         raise SystemExit(f"unknown grid {name!r}")
     return out
