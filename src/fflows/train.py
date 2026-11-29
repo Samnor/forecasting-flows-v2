@@ -21,6 +21,7 @@ import numpy as np
 import torch
 
 from .data import WindowSampler, eval_batch, load_dataset
+from .horizon import HorizonForecaster
 from .metrics import all_metrics, history_scales
 from .model import FlowForecaster
 from .profiling import measure, pick_device, train_step_memory
@@ -60,7 +61,11 @@ def _git_rev() -> str | None:
         return None
 
 
-def build_model(cfg: Config, ds) -> FlowForecaster:
+def build_model(cfg: Config, ds) -> FlowForecaster | HorizonForecaster:
+    if cfg.backbone == "series":  # whole-horizon series-token model (fflows.horizon)
+        return HorizonForecaster(ds.num_series, ds.num_time_features, getattr(ds, "horizon", 24),
+                                 cfg.head, cfg.d_model, cfg.num_layers, cfg.num_heads, cfg.context,
+                                 tuple(cfg.lags), transform=cfg.transform, **cfg.head_kw)
     return FlowForecaster(ds.num_series, ds.num_time_features, cfg.backbone, cfg.head,
                           cfg.d_model, cfg.num_layers, cfg.num_heads, cfg.context, tuple(cfg.lags),
                           backbone_kw=cfg.backbone_kw, head_kw=cfg.head_kw, jitter=cfg.jitter,

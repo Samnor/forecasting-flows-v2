@@ -70,7 +70,7 @@ def test_maf_sample_inverts_log_prob_direction():
 # ---------- model ----------
 
 @pytest.mark.parametrize("backbone", ["transformer", "lstm"])
-@pytest.mark.parametrize("head", ["maf", "flow_matching", "gaussian"])
+@pytest.mark.parametrize("head", ["maf", "flow_matching", "energy", "gaussian"])
 def test_forecaster_loss_and_sample_shapes(backbone, head):
     ds = make_synthetic(num_series=4, length=400)
     m = FlowForecaster(4, ds.num_time_features, backbone, head, d_model=32, num_layers=2, num_heads=4,
@@ -100,6 +100,48 @@ def test_end_to_end_run(tmp_path):
                    batches_per_epoch=5, num_samples=10, d_model=32, device="cpu", out=str(tmp_path)))
     assert not r["failed"] and set(r["metrics"]) == {"crps_sum", "crps_marginal", "energy_score",
                                                       "variogram_score"}
+
+
+def test_energy_score_loss_prefers_calibrated_sampler():
+    from fflows.heads.energy import energy_score_loss
+
+    torch.manual_seed(0)
+    cov = torch.tensor([[1.0, 0.9], [0.9, 1.0]])
+    chol = torch.linalg.cholesky(cov)
+    y = torch.randn(4000, 2) @ chol.T
+    right = torch.randn(4000, 16, 2) @ chol.T
+    indep = torch.randn(4000, 16, 2)  # right marginals, wrong dependence
+    assert energy_score_loss(right, y) < energy_score_loss(indep, y)
+    assert energy_score_loss(right, y) < energy_score_loss(right + 0.5, y)
+
+
+@pytest.mark.parametrize("head", ["flow_matching", "energy"])
+def test_horizon_model_shapes_and_no_future_leak(head):
+    from fflows.horizon import HorizonForecaster
+
+    torch.manual_seed(0)
+    ds = make_synthetic(num_series=4, length=600)
+    m = HorizonForecaster(4, ds.num_time_features, ds.horizon, head, d_model=16, num_layers=1,
+                          num_heads=2, steps=4)
+    b = WindowSampler(ds.train, m.past_len, ds.horizon, ds.periods).sample(8, torch.Generator().manual_seed(0))
+    loss = m.loss(b)
+    loss.backward()
+    assert torch.isfinite(loss)
+    m.eval()
+    eb = eval_batch(ds.test_windows[0], m.past_len, ds.horizon, ds.periods)
+    torch.manual_seed(1)
+    s1 = m.sample(eb, num_samples=3)
+    eb.future += 100.0  # the target must not influence sampling
+    torch.manual_seed(1)
+    assert s1.shape == (1, 3, ds.horizon, 4)
+    assert torch.allclose(m.sample(eb, num_samples=3), s1)
+
+
+def test_end_to_end_horizon_run(tmp_path):
+    r = run(Config(dataset="synthetic", backbone="series", head="energy", epochs=2,
+                   batches_per_epoch=5, num_samples=10, d_model=16, num_heads=2, device="cpu",
+                   out=str(tmp_path)))
+    assert not r["failed"] and np.isfinite(r["metrics"]["crps_sum"])
 
 
 # ---------- copula ----------

@@ -40,6 +40,12 @@ MODELS = {
     "tmaf_fm_asinh": {"backbone": "transformer", "head": "flow_matching", "transform": "asinh"},
     "ssd_fm_asinh": {"backbone": "ssd", "num_heads": 4, "head": "flow_matching", "transform": "asinh"},
     "tmaf_asinh": {"backbone": "transformer", "transform": "asinh"},  # MAF in asinh space
+    # ---- V2 round 2: energy-score head, whole-horizon series-token models ----
+    "tmaf_es": {"backbone": "transformer", "head": "energy"},
+    "hz_fm": {"backbone": "series", "head": "flow_matching", "d_model": 64, "num_heads": 4},
+    "hz_fm_asinh": {"backbone": "series", "head": "flow_matching", "d_model": 64, "num_heads": 4,
+                    "transform": "asinh"},
+    "hz_es": {"backbone": "series", "head": "energy", "d_model": 64, "num_heads": 4},
 }
 
 
@@ -69,6 +75,10 @@ def grid(name: str) -> list[Config]:
                          ("electricity", "tmaf_jit", "runs/v2")]:
             for seed in range(10):
                 out.append(Config(dataset=ds, seed=seed, tag=m, out=d, **MODELS[m]))
+    elif name == "v3":  # energy-score head and whole-horizon models, first pass
+        for ds, m, seed in itertools.product(["solar", "electricity"],
+                                             ["tmaf_es", "hz_fm", "hz_fm_asinh", "hz_es"], range(3)):
+            out.append(Config(dataset=ds, seed=seed, tag=m, out="runs/v3", **MODELS[m]))
     else:
         raise SystemExit(f"unknown grid {name!r}")
     return out
@@ -119,9 +129,12 @@ def main():
     p.add_argument("--device", help="override device for this pool (e.g. cpu)")
     p.add_argument("--threads", type=int, help="OMP/torch threads per run (CPU pools)")
     p.add_argument("--reverse", action="store_true", help="take runs from the end of the grid")
+    p.add_argument("--only", nargs="+", help="keep only runs whose tag is one of these")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
     cfgs = [c for name in a.grids for c in grid(name)]
+    if a.only:
+        cfgs = [c for c in cfgs if c.tag in a.only]
     if a.reverse:
         cfgs = cfgs[::-1]
     if a.dry_run:
