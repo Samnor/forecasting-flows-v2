@@ -3,6 +3,7 @@ name = "fflows"
 version = "0.1.0"
 description = "V2 of 'Probabilistic Forecasting through Reformer Conditioned Normalizing Flows' (KTH 2022): 2026-era backbones, emission heads and foundation-model baselines."
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",

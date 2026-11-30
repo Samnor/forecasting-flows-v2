@@ -13,20 +13,24 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 - Asks the same question again against what changed by 2026: linear-recurrent backbones,
   flow-matching heads, and zero-shot time-series foundation models.
 
-> **Status, 29 Nov 2026.** Everything below was run on one Apple M5 Pro laptop (Apple GPU via
-> MPS, plus CPU). The CUDA-only parts of the plan are not run yet. The detailed write-up, with
-> every table and caveat, is [docs/results-2026-11.md](docs/results-2026-11.md).
+> **Status, 30 Nov 2026.** Everything below was run on one Apple M5 Pro laptop (Apple GPU via
+> MPS, plus CPU). The CUDA-only parts of the plan are not run yet.
+> - The detailed write-up, with every table and caveat:
+>   [docs/results-2026-11.md](docs/results-2026-11.md).
+> - What the literature says to do next: [docs/improvements-2026-11.md](docs/improvements-2026-11.md).
 
 ---
 
 ## TL;DR
 
-1. **A zero-shot foundation model wins outright.** Chronos-2 gets the best score on both
-   datasets and every metric, with no training on these datasets:
+1. **A pretrained foundation model wins outright, but it has seen these datasets.** Chronos-2
+   gets the best score on both datasets and every metric, with no training or fine-tuning
+   here:
    - Solar: CRPS-sum 0.264, against 0.301 for Rasul et al. and 0.394 for V1.
    - Electricity: 0.0150, against 0.0207 and 0.025.
 
-   Caveat: these benchmarks are probably in its pretraining data.
+   Caveat: Chronos-2's own paper lists Electricity and NREL Solar in its training corpus, so
+   these are in-domain numbers, not zero-shot ones.
 2. **V1's memory conclusion was wrong, and reverses.** Measured properly over a whole training
    step:
    - The Reformer keeps **3.5–9× *less*** activation memory than the Transformer at V1's
@@ -92,7 +96,7 @@ samples more than 100× the largest value in the window.
 | V1 2022, Transformer-MAF / Reformer-MAF (best 20 of 30 runs) | per dataset | 0.394 ± 0.036 | 0.025 |
 | **This repo, faithful Transformer-MAF** (10 seeds on Elec., 5 on Solar) | per dataset | 1.08, *5/5 failed* | 0.036 [0.029, 0.043], 1/10 failed |
 | **Best trained V2 model** (10 seeds) | per dataset | **0.277** [0.246, 0.308] Transformer + energy-score head, 0/10 failed | 0.030 [0.026, 0.035] MAF + jitter, 2/10 failed; 0.0311 [0.0300, 0.0323] whole-horizon FM, 0/10 failed |
-| **Chronos-2, zero-shot + residual copula** | none | 0.266 | 0.0155 |
+| **Chronos-2 + residual copula** (pretrained on these datasets) | none here | 0.266 | 0.0155 |
 | **Chronos-2, best coupling** | none | **0.264** (Gaussian copula) | **0.0150** (independent) |
 | Seasonal naive + Gaussian copula | none | 0.411 | 0.0255 |
 
@@ -214,16 +218,32 @@ What this means for V1's question:
 
 ### 5. What the 2026 components did
 
-| Component | Verdict |
-|---|---|
-| **Chronos-2 zero-shot** (21 quantiles, coupled by a copula) | Best on everything. The copula matters on Solar: 0.351 independent vs 0.264 coupled, because the series co-move with the weather. The *residual* copula, fitted to Chronos-2's own backtest errors, is near-best on both datasets and is the recommended default. |
-| **Energy-score head** | The best trained Solar model (0.277, significant vs the rest). It has no density to collapse, and samples in one pass. On Electricity it is stable but clearly worse than MAF (0.0375). |
-| **Flow-matching head, per step** | Never fails on Solar, because it learns a velocity field instead of maximising a density that can collapse. It is also cheap to sample: 32 ODE steps instead of N sequential MAF passes. It underfits Electricity's 370 dimensions (0.055–0.11). |
-| **Whole-horizon series-token model** | With flow matching and asinh targets it ties MAF on Electricity (0.031) with no failures, and has the best trained variogram score on both datasets. Without asinh it fails on Electricity (0.178). With an energy-score loss it is mediocre (0.369 / 0.092). It needs 2.6–5 GB of activations on Electricity. |
-| **SSD backbone** (pure-PyTorch Mamba-2-style) | Matches the Transformer at context 24, and scales best at long context. Verified against the exact recurrence in the tests. |
-| **Dequantisation jitter on MAF** | Fixes the Solar collapse (0.377, 0/10 failed). Leans better on Electricity (bootstrap P = 0.90), but not significantly. |
-| **asinh target transform** | Essential for flow matching on Electricity (whole-horizon: 0.178 → 0.031). Breaks MAF completely: sinh overflows at sampling time, NaN in 6/6 runs. |
-| **Longer context (168)** | Hurt the Transformer on Solar (0.31 → 0.44); helped flow matching on Electricity. |
+| Component | Verdict | Key number |
+|---|---|---|
+| Chronos-2 + copula (in-domain) | Best on everything | 0.264 / 0.0150 |
+| Energy-score head | Best trained Solar model; poor on Electricity | 0.277 / 0.0375 |
+| Per-step flow-matching head | Never fails on Solar; underfits Electricity | 0.355 / 0.055–0.11 |
+| Whole-horizon series-token FM, asinh | Ties MAF on Electricity with no failures | 0.378 / 0.031 |
+| SSD backbone (Mamba-2-style) | Matches the Transformer; scales best | 0.338 on Solar |
+| Dequantisation jitter on MAF | Fixes the Solar collapse | 0.377 / 0.030 |
+| asinh targets | Essential for flow matching; breaks MAF | MAF: NaN 6/6 |
+| Longer context (168) | Hurts on Solar, helps FM on Electricity | 0.31 → 0.44 on Solar |
+
+Numbers are CRPS-sum, Solar / Electricity. Details:
+- **Chronos-2** outputs 21 quantiles per series. The copula matters on Solar (0.351 independent
+  vs 0.264 coupled), because the series co-move with the weather. The *residual* copula, fitted
+  to Chronos-2's own backtest errors, is near-best on both datasets and is the recommended
+  default.
+- **Energy-score head:** it has no density to collapse, and samples in one pass.
+- **Per-step flow matching** learns a velocity field instead of maximising a density that can
+  collapse, so it never fails on Solar. Sampling takes 32 ODE steps instead of N sequential MAF
+  passes. It underfits Electricity's 370 dimensions.
+- **Whole-horizon model:** it has the best trained variogram score on both datasets. Without
+  asinh it fails on Electricity (0.178); with an energy-score loss it is mediocre (0.369 /
+  0.092). It needs 2.6–5 GB of activations on Electricity.
+- **SSD** is verified against the exact recurrence in the tests.
+- **Jitter** leans better on Electricity too (bootstrap P = 0.90), but not significantly.
+- **asinh** breaks MAF because sinh overflows at sampling time.
 
 ---
 
@@ -232,31 +252,43 @@ What this means for V1's question:
 - **Seeds:** ten trained models have 10 seeds each. The replication has 5 seeds and the
   first-pass V2 runs have 3; Rasul et al. used 20. Only the differences listed as significant
   above have separated intervals.
-- **Contamination:** Chronos-2 has likely seen these datasets, or close variants, during
-  pretraining. Treat its numbers as an upper bound on zero-shot skill.
+- **Contamination:** Chronos-2's training corpus includes Electricity and NREL Solar
+  ([arXiv:2510.15821](https://arxiv.org/abs/2510.15821), Table 6). Treat its numbers as
+  in-domain, not zero-shot. A test set newer than the models is needed for a fair comparison
+  ([improvements §3](docs/improvements-2026-11.md#3-pretraining-contamination)).
 - **Architecture differs from the paper:** every backbone here is decoder-only and causal, over
   context + horizon. Rasul et al. and V1 used encoder-decoders.
 - **Hardware:** results are from Apple MPS and CPU, and the two give slightly different
   numbers. Each run records its device; for example, most Electricity energy-score seeds ran
   on CPU. The CUDA-only backbones are wired up but untested: Gated DeltaNet, GLA and Mamba-2
   via the `flash-linear-attention` and `mamba-ssm` libraries.
-- **Not run yet:** TimesFM-3, Timestral and TiRex adapters; the xLSTM backbone.
+- **Not run yet:** TimesFM-3, Timestral and TiRex adapters. The xLSTM backbone is not wired up.
 
 ## What's next
 
-1. **E4:** Chronos-2 as a frozen backbone with a trained flow head. Chronos-2 already wins on
-   the marginals, so the open question is whether a learned head improves the *joint*
-   distribution.
-2. **The real 2026 efficiency comparison, on a CUDA GPU:** FlashAttention vs Gated DeltaNet vs
-   Mamba-2 vs xLSTM.
-3. **Combine the round-2 winners.**
-   - Energy-score head with asinh targets.
-   - The whole-horizon model with an energy-score loss *and* asinh.
-   - A longer context for the whole-horizon model, whose per-series tokens make long context
-     cheap.
-4. Add TimesFM-3 and Timestral, and check contamination.
+A literature review of how to improve these results is in
+[docs/improvements-2026-11.md](docs/improvements-2026-11.md). In short, in this order:
 
-The full plan, with research questions and sources, is in
+1. **Measure better before training more.**
+   - Score dependence across time as well as across series. Today's energy and variogram
+     scores are per time step, so they miss what the whole-horizon models do well.
+   - Use the unbiased energy-score estimator, and add calibration checks.
+   - Save per-window scores and forecast samples, and compare models paired by window, with a
+     multiplicity correction.
+2. **Cheap fixes to the trained models.**
+   - Pool seeds into one forecast.
+   - Scale each series by its training history instead of the last 24 steps. A near-identical
+     energy-score Transformer reports 0.0216 on Electricity that way, against 0.0375 here.
+   - Train on energy + variogram + CRPS of the sum, with early stopping on validation windows.
+3. **A fair foundation-model comparison.**
+   - Build a 2026 test set that no model has seen: PV_Live solar and ENTSO-E load.
+   - Add Timestral and TiRex-2.
+   - For E4, couple Chronos-2's marginals across time as well as series, then try a head
+     trained on Chronos-2 embeddings.
+4. **The real 2026 efficiency comparison, on a CUDA GPU:** FlashAttention vs Gated DeltaNet vs
+   Mamba-2 vs xLSTM.
+
+The original plan, with research questions and sources, is in
 [docs/research-plan.md](docs/research-plan.md).
 
 ---
@@ -312,7 +344,8 @@ src/fflows/
   model.py           FlowForecaster = causal backbone + emission head (generalises TMAF / RMAF)
   horizon.py         HorizonForecaster: series tokens, whole 24-step path via FM or energy score
   backbones/         transformer (SDPA) | lstm | ssd (pure-PyTorch Mamba-2-style) | reformer
-                     | gated_deltanet, gla (fla, CUDA, untested) | mamba2 (CUDA, untested)
+                     | gated_deltanet, deltanet, gla (fla, CUDA, untested)
+                     | mamba2 (CUDA, untested) | xlstm (not wired up)
   heads/             maf (+BatchNorm, as pytorch-ts) | flow_matching | energy | gaussian
   metrics.py         crps_sum (GluonTS-compatible), crps_marginal, energy_score, variogram_score
   copula.py          marginal quantiles -> joint samples (Gaussian / backtest-residual copula)
@@ -320,7 +353,7 @@ src/fflows/
   train.py           CLI: train + evaluate one config -> runs/<grid>/<name>/results.json
 scripts/             run_grid.py, summarize.py, memory_sweep.py, zero_shot_fm.py
 results/             committed result tables (markdown / JSON / CSV)
-docs/                results write-up, V2 research plan, V1 summary, V1 thesis PDF
+docs/                results write-up, improvement review, research plan, V1 summary + PDF
 tests/               metrics, MADE masks, flow normalisation, causality, SSD vs recurrence, copula,
                      energy-score propriety, whole-horizon no-future-leak
 ```
@@ -329,6 +362,8 @@ tests/               metrics, MADE masks, flow normalisation, causality, SSD vs 
 
 - [docs/results-2026-11.md](docs/results-2026-11.md): full results, with every table,
   diagnosis and caveat.
+- [docs/improvements-2026-11.md](docs/improvements-2026-11.md): literature review of how to
+  improve the results, with a prioritised list.
 - [docs/research-plan.md](docs/research-plan.md): the 2026 landscape, research questions,
   experiments E0–E4, and sources.
 - [docs/v1-summary.md](docs/v1-summary.md): what the 2022 thesis did and found.
@@ -341,7 +376,8 @@ tests/               metrics, MADE masks, flow normalisation, causality, SSD vs 
   [arXiv:2002.06103](https://arxiv.org/abs/2002.06103)
 - Kitaev, Kaiser, Levskaya. *Reformer: The Efficient Transformer.* ICLR 2020.
   [arXiv:2001.04451](https://arxiv.org/abs/2001.04451)
-- Ansari et al. *Chronos-2.* Amazon, 2025 (`amazon/chronos-2` on Hugging Face).
+- Ansari et al. *Chronos-2: From Univariate to Universal Forecasting.* Amazon, 2025.
+  [arXiv:2510.15821](https://arxiv.org/abs/2510.15821) (`amazon/chronos-2` on Hugging Face).
 - Dao, Gu. *Transformers are SSMs (Mamba-2).* ICML 2024.
   [arXiv:2405.21060](https://arxiv.org/abs/2405.21060)
 - Lipman et al. *Flow Matching for Generative Modeling.* ICLR 2023.
@@ -352,6 +388,13 @@ tests/               metrics, MADE masks, flow normalisation, causality, SSD vs 
   Regression.* JRSS-B 2025 (energy-score-trained generators).
 - Liu et al. *iTransformer: Inverted Transformers Are Effective for Time Series Forecasting.*
   ICLR 2024. [arXiv:2310.06625](https://arxiv.org/abs/2310.06625)
-- PathFM, [arXiv:2610.22358](https://arxiv.org/abs/2610.22358) (2026) and EnTransformer,
+- PathFM, [arXiv:2610.22358](https://arxiv.org/abs/2610.22358) (2026) and Enformer,
   [arXiv:2603.11909](https://arxiv.org/abs/2603.11909) (2026): recent whole-path flow-matching
   and energy-score forecasters that motivated round 2.
+
+## License
+
+The code is under the [MIT License](LICENSE). The V1 thesis PDF in `docs/` is the author's own
+work, included for reference; it is also published on
+[DiVA](https://kth.diva-portal.org/smash/record.jsf?pid=diva2:1643662). The Solar and
+Electricity datasets are not included: GluonTS downloads them, under their original terms.

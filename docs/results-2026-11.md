@@ -1,36 +1,43 @@
 # Results, Nov 2026: V1 replication and V2 approaches
 
-All runs were done on one Apple M5 Pro (MPS GPU + CPU, 48 GB), 28–29 Nov 2026. The code is
-at the commit that adds this file. Raw per-run results are in `runs/` (git-ignored); the
-aggregated tables are in [`results/summary.md`](../results/summary.md), with per-run rows in
-`results/summary.json`. Lower is better for every metric.
+All runs were done on one Apple M5 Pro (MPS GPU + CPU, 48 GB), 28–29 Nov 2026. Each run
+records its config, device and git revision in its `results.json`. Raw per-run results are in
+`runs/` (git-ignored); the aggregated tables are in
+[`results/summary.md`](../results/summary.md), with per-run rows in `results/summary.json`.
+Lower is better for every metric.
 
-**Headline**
+Contents: [Headline](#headline) · [1. Replication](#1-v1-exp-1-crps-sum-benchmark-replication)
+· [2. Layers × reversibility](#2-v1-exp-2-layer-count--reversibility-electricity-20-fixed-epochs-5-seeds)
+· [3. Memory and speed](#3-v1-exp-23-memory-and-speed)
+· [4. New approaches](#4-new-approaches-v2) · [5. Caveats](#5-caveats)
+· [6. Next steps](#6-suggested-next-steps)
 
-1. **Zero-shot Chronos-2 beats everything, with no training.**
+## Headline
+
+1. **Pretrained Chronos-2 beats everything, with no training here, but it has seen these
+   datasets.**
    - Electricity CRPS-sum is 0.0150, against 0.0207 for Rasul et al. and 0.025 for V1.
    - Solar CRPS-sum is 0.264, against 0.301 for Rasul et al. and 0.394 for V1.
-   - Caveat: these datasets may be in Chronos-2's pretraining data (see §4).
+   - Caveat: Chronos-2's training corpus includes Electricity and Solar (see §4.1), so these
+     are in-domain numbers, not zero-shot ones.
 2. **A faithful TMAF/RMAF replication is fragile.** Every run is counted here; V1 kept the best
    20 of 30.
    - Solar: the MAF collapses onto the night-time zeros and 18 of 20 runs explode.
    - Electricity: Transformer-MAF is stable at 0.032 ± 0.003. The Reformer variants explode in
      3–4 of 5 runs.
-3. **Flow matching fixes Solar's stability, not Electricity's accuracy.** With 10 seeds (§4.3):
-   - Solar: the four best trained models all land at 0.34–0.38 CRPS-sum with 0/10 failures
-     each, and their 95% CIs overlap. That is better than V1's 0.394 but not better than
-     Rasul et al.'s 0.301. The 3-seed 0.314 for Transformer + flow matching was a lucky draw;
-     at 10 seeds it is 0.355 [0.318, 0.399].
-   - Electricity: the flow-matching head reaches only 0.06–0.11, so the MAF remains the better
-     trained head. Over 10 seeds MAF + jitter is 0.030 [0.026, 0.035] and plain MAF is 0.036
-     [0.029, 0.043], a difference that is not significant. Neither reaches V1's 0.025.
+3. **Round 1: per-step flow matching fixes Solar's stability, not Electricity's accuracy.**
+   At 10 seeds (§4.3) the first-round models are statistically indistinguishable:
+   - Solar: the four best land at 0.34–0.38 CRPS-sum with 0/10 failures each. The 3-seed 0.314
+     for Transformer + flow matching was a lucky draw; at 10 seeds it is 0.355.
+   - Electricity: the flow-matching head reaches only 0.06–0.11. MAF + jitter (0.030) and plain
+     MAF (0.036) do not differ significantly, and neither reaches V1's 0.025.
 4. **V1's memory conclusion reverses.** V1 found the Reformer used 7–8× more memory. Measured
    from the allocator over a whole training step, the reversible Reformer keeps 3.5–9× *less*
    backbone activation memory than the Transformer, and about 100× less at context 3072. All of
    the saving comes from reversibility; LSH alone *adds* memory below context ~150. Its real
    cost is speed: 2.5–3.5× slower per step at V1's context lengths. A pure-PyTorch Mamba-2-style
    SSD backbone scales linearly and is the fastest model from context ≈ 768 (§3).
-5. **Round 2 (§4.4) produced the first significant wins among trained models,** at 10 seeds:
+5. **Round 2 (§4.4) produced the first significant wins among trained models.** At 10 seeds:
    - Solar: a Transformer with an **energy-score head** reaches 0.277 [0.246, 0.308]. It is
      significantly better than the other trained Solar models, and its mean is below Rasul et
      al.'s 0.301. Its interval still includes 0.301, and Chronos-2's 0.264.
@@ -200,7 +207,7 @@ Reformer?":
 
 ## 4. New approaches (V2)
 
-### 4.1 Zero-shot foundation model: Chronos-2 (`amazon/chronos-2`, MPS)
+### 4.1 Pretrained foundation model, no fine-tuning: Chronos-2 (`amazon/chronos-2`, MPS)
 
 - Context: 2048 steps. The model outputs 21 quantiles per series and step.
 - Joint samples (100 per window) come from one of three couplings:
@@ -223,22 +230,25 @@ Reformer?":
 | energy score | 2.96 | 2.42 |
 | variogram score | 0.062 | 0.019 |
 
-The trained models compare as follows:
-- Marginal CRPS: best trained models are 0.396 on Solar (Transformer + flow matching) and 0.054
-  on Electricity (TMAF + jitter).
-- Energy score: best trained models are 3.87 on Solar and 10.7 on Electricity.
+The best trained models, as 10-seed means after round 2 (§4.4), for comparison:
+- Marginal CRPS: 0.353 on Solar (energy-score head) and 0.057 on Electricity (whole-horizon FM,
+  asinh).
+- Energy score: 3.56 on Solar (energy-score head) and 11.3 on Electricity (whole-horizon FM,
+  asinh).
+- Variogram score: 0.076 on Solar and 0.100 on Electricity (both whole-horizon FM, asinh).
 
-So Chronos-2 wins on every metric, on both datasets, without any training. Notes:
+So Chronos-2 wins on every metric, on both datasets, without any training here. Notes:
 - **The copula matters for CRPS-sum on Solar.** The independent version is 0.351; with a copula
   it is 0.264. Solar series are strongly co-moving (weather), and that only shows up in the sum.
 - **The plain Gaussian copula hurts on Electricity** (0.0175 vs 0.0150 independent). Correlations
   of raw first differences mostly encode the shared daily cycle, which the marginals already
   capture. The residual copula estimates correlation of the *errors* instead, and is near-best
   on both datasets. It is the default to use.
-- **Contamination is likely.** Electricity and Solar, or close variants, are standard
-  benchmarks and probably appear in Chronos-2's pretraining corpus. Chronos-2 is reported to
-  train on part of GIFT-Eval's training data. Treat these numbers as an upper bound on
-  zero-shot skill.
+- **These are in-domain results, not zero-shot.** Chronos-2's paper lists Electricity (370
+  series) and NREL Solar (5,166 series) in its training corpus
+  ([arXiv:2510.15821](https://arxiv.org/abs/2510.15821), Table 6); only GIFT-Eval's test
+  portions are excluded. Whether our exact test windows overlap is not checked. Treat these
+  numbers as an upper bound on zero-shot skill.
 - **Cost:** 17–57 s per dataset for all 7 windows on MPS. The residual copula adds 14 backtest
   forecasts per window (4–17 min).
 
@@ -257,9 +267,11 @@ So Chronos-2 wins on every metric, on both datasets, without any training. Notes
 
 Findings:
 - **Flow matching is the robust head on Solar.** It is stable on every seed. The 3-seed 0.314
-  looked close to Rasul et al.'s 0.301, but did not hold up at 10 seeds (§4.3). It doesn't care about point masses: it regresses a velocity field
-  instead of maximising a density that can collapse. Sampling is also cheap: 32 midpoint steps,
-  i.e. 64 MLP evaluations per time step, against 3 × N sequential MADE passes for the MAF.
+  looked close to Rasul et al.'s 0.301, but did not hold up at 10 seeds (§4.3).
+  - It doesn't care about point masses: it regresses a velocity field instead of maximising a
+    density that can collapse.
+  - Sampling is cheap: 32 midpoint steps, i.e. 64 MLP evaluations per time step, against 3 × N
+    sequential MADE passes for the MAF.
 - **Flow matching underfits on Electricity**: marginal CRPS is about 0.24 against 0.06 for the
   MAF.
   - Longer context (168) and asinh-stabilised targets each roughly halve the error, to about
@@ -292,8 +304,8 @@ the first two sections of [`results/summary.md`](../results/summary.md).
 | Transformer-MAF + jitter | Solar | 0 (0–28%) | 0.377 [0.342, 0.417] | 0.377 | 4.17 ± 0.18 | **0.091 ± 0.004** |
 | Transformer-MAF + jitter | Electricity | 2 (6–51%) | **0.030** [0.026, 0.035] | 0.029 | 11.8 ± 0.7 | 0.142 ± 0.015 |
 | Transformer-MAF | Electricity | 1 (2–40%) | 0.036 [0.029, 0.043] | 0.031 | 13.8 ± 4.8 | 0.123 ± 0.054 |
-| *Chronos-2, zero-shot (§4.1)* | *Solar* | – | *0.264* | | | |
-| *Chronos-2, zero-shot (§4.1)* | *Electricity* | – | *0.0150* | | | |
+| *Chronos-2, in-domain (§4.1)* | *Solar* | – | *0.264* | | | |
+| *Chronos-2, in-domain (§4.1)* | *Electricity* | – | *0.0150* | | | |
 
 Bootstrap differences of means (A − B, 95% CI):
 
@@ -318,7 +330,7 @@ What 10 seeds changed:
 - **Against the references:** every Solar model beats V1's 0.394 on average, but only SSD + FM's
   CI lies entirely below it (V1's number is itself a best-20-of-30 mean). None reaches Rasul et
   al.'s 0.301 on average. On Electricity, both MAF variants stay above V1's 0.025 and Rasul's
-  0.0207. Chronos-2 zero-shot lies below every trained model's CI on both datasets.
+  0.0207. Chronos-2 (in-domain) lies below every trained model's CI on both datasets.
 - **Electricity failures persist.** Flagged sample explosions in 1/10 (MAF) and 2/10 (MAF +
   jitter). Some flagged runs still score reasonably on CRPS-sum (e.g. 0.030), because CRPS-sum
   uses quantiles of the sums and so tolerates a few exploded samples.
@@ -329,9 +341,12 @@ Two new model types, motivated by §4.2–4.3 (the joint distribution is the wea
 matching underfits 370 series; autoregressive sampling compounds errors):
 
 - **Energy-score head** (`fflows/heads/energy.py`, preset `tmaf_es`).
-  - It replaces the MAF on the same Transformer backbone with a generator x = g(h, ε), ε ~ N(0, I_N).
-  - It is trained by minimising the energy score with 8 draws per target (cf. Engression, EnTransformer).
-  - There is no density, so a point mass cannot make the loss diverge. Sampling is one forward pass.
+  - It replaces the MAF on the same Transformer backbone with a generator x = g(h, ε),
+    ε ~ N(0, I_N).
+  - It is trained by minimising the energy score with 8 draws per target (cf. Engression,
+    Enformer, arXiv:2603.11909).
+  - There is no density, so a point mass cannot make the loss diverge. Sampling is one forward
+    pass.
 - **Whole-horizon, series-token model** (`fflows/horizon.py`, presets `hz_fm`, `hz_fm_asinh`, `hz_es`).
   - Each series is a token, as in iTransformer. Its features are its scaled last 24 values, its
     lag-24 and lag-168 values for each future step, log-scale, a learned series embedding and the
@@ -406,8 +421,10 @@ What this shows:
 ## 5. Caveats
 
 - **Few seeds.** Exp 1 and 2 have 5 seeds and the V2 first passes have 3; Rasul et al. used 20.
-  Ten models have 10 seeds (§4.3–4.4). Only the §4.4 differences reported as such are
-  significant at 95%, and with this many comparisons one of them could still be a false positive. Chronos-2 has no training seeds; its copula sampling noise was not resampled.
+  Ten models have 10 seeds (§4.3–4.4).
+  - Only the §4.4 differences reported as such are significant at 95%. With about ten
+    comparisons and no multiplicity correction, one of them could still be a false positive.
+  - Chronos-2 has no training seeds, and its copula sampling noise was not resampled.
 - **Backbone shape differs.** Every backbone is decoder-only and causal, over context + horizon.
   TMAF and RMAF in Rasul et al. and V1 are encoder-decoder. Teacher-forced training is over all
   positions.
@@ -418,21 +435,26 @@ What this shows:
   Electricity MAF + jitter seeds 3–9 and MAF seed 9 ran on CPU). Each run
   records its device. Wall-clock times inside the grids are contended (up to 10 concurrent
   runs); use §3 for speed.
-- **TimesFM-3, Timestral, TiRex not run yet** (adapters TODO). The CUDA-only backbones
-  (Gated DeltaNet, Mamba-2 kernels, xLSTM) are not covered either. SSD is the Mac stand-in for
-  Mamba-2.
+- **Not run yet.** TimesFM-3, Timestral and TiRex (adapters TODO). The CUDA-only backbones
+  (Gated DeltaNet, GLA, Mamba-2 kernels) are wired up but untested, and xLSTM is not wired up.
+  SSD is the Mac stand-in for Mamba-2.
 
 ## 6. Suggested next steps
 
-1. ~~Re-run the best V2 candidates with 10+ seeds~~ (done, §4.3: no significant winner among
-   trained models).
-2. ~~Make flow matching work on Electricity~~ (done, §4.4: the whole-horizon series-token model
-   with asinh). Next: combine the winners. Try an energy-score loss on the whole-horizon model
-   with asinh targets (`hz_es` without asinh scored 0.092), and the energy-score head with asinh.
-3. **E4:** use Chronos-2 (frozen) as the backbone and train a flow or copula head on its
+Done since the first draft:
+- ~~Re-run the best V2 candidates with 10+ seeds~~ (§4.3: no significant winner among the
+  round-1 models).
+- ~~Make flow matching work on Electricity~~ (§4.4: the whole-horizon series-token model with
+  asinh).
+
+Open, in the order of the original plan. A literature review of how to improve on these, with
+a prioritised list, is in [improvements-2026-11.md](improvements-2026-11.md).
+1. **Combine the round-2 winners.** An energy-score loss on the whole-horizon model with asinh
+   targets (`hz_es` without asinh scored 0.092), and the energy-score head with asinh.
+2. **E4:** use Chronos-2 (frozen) as the backbone and train a flow or copula head on its
    embeddings or quantiles. Chronos-2 already wins on marginals, and the remaining question is
    the joint distribution.
-4. Add TimesFM-3 and Timestral adapters, and check pretraining contamination for Solar and
+3. Add TimesFM-3 and Timestral adapters, and check pretraining contamination for Solar and
    Electricity.
-5. On a CUDA machine: repeat §3 with FlashAttention and the fused Gated DeltaNet and Mamba-2
+4. On a CUDA machine: repeat §3 with FlashAttention and the fused Gated DeltaNet and Mamba-2
    kernels, which is the real 2026 version of V1's efficiency question.
