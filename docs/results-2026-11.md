@@ -37,13 +37,17 @@ Contents: [Headline](#headline) · [1. Replication](#1-v1-exp-1-crps-sum-benchma
    the saving comes from reversibility; LSH alone *adds* memory below context ~150. Its real
    cost is speed: 2.5–3.5× slower per step at V1's context lengths. A pure-PyTorch Mamba-2-style
    SSD backbone scales linearly and is the fastest model from context ≈ 768 (§3).
-5. **Round 2 (§4.4) produced the first significant wins among trained models.** At 10 seeds:
-   - Solar: a Transformer with an **energy-score head** reaches 0.277 [0.246, 0.308]. It is
-     significantly better than the other trained Solar models, and its mean is below Rasul et
-     al.'s 0.301. Its interval still includes 0.301, and Chronos-2's 0.264.
+5. **Round 2 (§4.4) produced the first significant wins among trained models.** At 10 seeds,
+   with exact permutation tests Holm-corrected over all 13 comparisons (§4.5):
+   - Solar: a Transformer with an **energy-score head** reaches 0.277 [0.246, 0.308], the lowest
+     mean of any trained model and below Rasul et al.'s 0.301.
+     - It is significantly better than MAF + jitter (Holm p = 0.012).
+     - Against the flow-matching models it is unresolved (Holm p ≥ 0.08).
+     - Its interval includes 0.301 and Chronos-2's 0.264.
    - Electricity: a **whole-horizon, series-token flow-matching model** (asinh targets) reaches
-     0.0311 [0.0300, 0.0323]. It ties MAF + jitter on CRPS-sum with 0/10 failures, the tightest
-     interval of any trained model, and a significantly better variogram score (0.100 vs 0.142).
+     0.0311 [0.0300, 0.0323], level with MAF + jitter on CRPS-sum. Formal equivalence within
+     ±0.003 is not shown. It has 0/10 failures, the tightest interval of any trained model, and
+     a significantly better variogram score (0.100 vs 0.145, Holm p < 0.001).
 
 ## 1. V1 Exp 1: CRPS-sum benchmark (replication)
 
@@ -391,7 +395,10 @@ Bootstrap differences of means (A − B, 95% CI):
 | Electricity: whole-horizon FM asinh − MAF + jitter | energy | −0.56 [−2.31, +1.21] | 0.74 |
 
 What this shows:
-- **The energy-score head is the best trained Solar model, and significantly so.** Unlike the
+- **The energy-score head is the best trained Solar model** on CRPS-sum, energy score and
+  marginal CRPS. The bootstrap CIs above suggest it beats every other trained Solar model.
+  The exact permutation tests with Holm correction in §4.5 confirm that only against MAF +
+  jitter. Unlike the
   §4.2 flow-matching result (0.314 at 3 seeds, 0.355 at 10), it held: 0.280 at 3 seeds, 0.277 at
   10. It is also best on energy score and marginal CRPS among trained models. Its mean is below
   Rasul et al.'s 0.301, but its interval includes both 0.301 and Chronos-2's 0.264. It doesn't
@@ -401,7 +408,7 @@ What this shows:
   asinh targets ties the best MAF on CRPS-sum, and it is far more reliable:
   - 0/10 failures, against 2/10 for MAF + jitter;
   - a seed spread of 0.029–0.034;
-  - a significantly better variogram score.
+  - a significantly better variogram score (it survives the Holm correction in §4.5).
 
   It has a fifth of the parameters. The asinh transform is essential: without it the same model
   scores 0.178.
@@ -418,12 +425,53 @@ What this shows:
 - Devices: Electricity energy-score seeds 0–2 and 5–9 ran on CPU. Everything else in this
   section ran on MPS.
 
+### 4.5 Multiplicity-corrected tests (1 Dec 2026)
+
+The bootstrap CIs in §4.3–4.4 are percentile bootstraps over 10 seeds. They under-cover at that
+size, and about 13 comparisons were made with no correction. `scripts/compare.py` re-tests all
+of them as one family with:
+- an exact two-sided permutation test on seed means (184,756 splits at 10 vs 10);
+- Holm's step-down adjustment;
+- an equivalence test (permutation TOST) for the one claimed tie.
+
+The family is in `results/comparisons.json`; the full output is
+[`results/comparisons.md`](../results/comparisons.md). It was declared after the results were
+seen, so all of this is exploratory.
+
+| # | Comparison (A − B) | Metric | Δ [95% bootstrap CI] | perm p | Holm p | Verdict |
+|---|---|---|---|---|---|---|
+| 1 | Electricity: MAF + jitter − MAF | CRPS-sum | −0.0053 [−0.0137, +0.0029] | 0.25 | 1.0 | unresolved |
+| 2–5 | Solar round 1: SSD + FM, asinh FM, Transformer + FM, MAF + jitter pairs | CRPS-sum | gaps 0.017–0.039 | ≥ 0.17 | 1.0 | unresolved |
+| 6 | Solar: energy-score head − Transformer + FM | CRPS-sum | −0.078 [−0.131, −0.029] | 0.009 | 0.080 | unresolved |
+| 7 | Solar: energy-score head − SSD + FM | CRPS-sum | −0.061 [−0.110, −0.015] | 0.023 | 0.18 | unresolved |
+| 8 | Solar: energy-score head − MAF + jitter | CRPS-sum | −0.100 [−0.149, −0.052] | 0.0012 | **0.012** | **A better** |
+| 9 | Solar: energy-score head − FM, asinh | CRPS-sum | −0.058 [−0.139, +0.008] | 0.18 | 1.0 | unresolved |
+| 10 | Solar: whole-horizon FM − MAF + jitter | variogram | −0.016 [−0.023, −0.008] | 0.0004 | **0.004** | **A better** |
+| 11 | Solar: whole-horizon FM − energy-score head | variogram | −0.022 [−0.029, −0.015] | < 0.0001 | **0.0004** | **A better** |
+| 12 | Electricity: whole-horizon FM − MAF + jitter | variogram | −0.045 [−0.074, −0.024] | 0.0001 | **0.0008** | **A better** |
+| 13 | Electricity: whole-horizon FM − MAF + jitter | energy | −0.56 [−2.34, +1.21] | 0.56 | 1.0 | unresolved |
+| 14 | Electricity: whole-horizon FM vs MAF + jitter, equivalence within ±0.003 | CRPS-sum | +0.0007 [−0.0044, +0.0049] | TOST 0.21 | – | not shown equivalent |
+
+What changes:
+- **Four results hold:** the three variogram wins of whole-horizon flow matching, and the
+  energy-score head over MAF + jitter on Solar.
+- **Two §4.4 claims are withdrawn:**
+  - the energy-score head beating Transformer + FM and SSD + FM on Solar. The unadjusted
+    permutation p-values (0.009, 0.023) do not survive Holm;
+  - the Electricity "tie", which is not shown equivalent at ±0.003. With 10 seeds the
+    minimum detectable difference at 80% power is about 0.007.
+- **The power is low.** The minimum detectable CRPS-sum difference at 80% power is about
+  0.07–0.12 on Solar and 0.007–0.012 on Electricity. Smaller gaps need more seeds, more test
+  windows, or both.
+- **Seed noise only.** The windows are fixed. Runs from 1 Dec 2026 keep per-window scores, and
+  `compare.py` then adds a window-paired two-way bootstrap and window win counts.
+
 ## 5. Caveats
 
 - **Few seeds.** Exp 1 and 2 have 5 seeds and the V2 first passes have 3; Rasul et al. used 20.
   Ten models have 10 seeds (§4.3–4.4).
-  - Only the §4.4 differences reported as such are significant at 95%. With about ten
-    comparisons and no multiplicity correction, one of them could still be a false positive.
+  - Only the four Holm-significant differences in §4.5 should be claimed, and the test family
+    was declared after the fact.
   - Chronos-2 has no training seeds, and its copula sampling noise was not resampled.
 - **Backbone shape differs.** Every backbone is decoder-only and causal, over context + horizon.
   TMAF and RMAF in Rasul et al. and V1 are encoder-decoder. Teacher-forced training is over all

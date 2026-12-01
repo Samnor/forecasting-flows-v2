@@ -22,7 +22,7 @@ import torch
 
 from .data import WindowSampler, eval_batch, load_dataset
 from .horizon import HorizonForecaster
-from .metrics import aggregate_windows, history_scales, per_window_scores
+from .metrics import METRICS_VERSION, aggregate_windows, history_scales, per_window_scores
 from .model import FlowForecaster
 from .profiling import measure, pick_device, train_step_memory
 
@@ -142,6 +142,7 @@ def run(cfg: Config) -> dict:
             # which equals fflows.metrics.all_metrics
             result["per_window"] = per_window_scores(targets, samples, scales)
             result["metrics"] = aggregate_windows(result["per_window"])
+            result["metrics_version"] = METRICS_VERSION
         result["eval"] = eval_stats
         if cfg.save_samples:  # kept even for failed runs, for diagnosis
             np.savez_compressed(run_dir / "forecasts.npz", samples=np.stack(samples).astype(np.float32),

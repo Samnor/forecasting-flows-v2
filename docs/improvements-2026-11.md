@@ -106,6 +106,10 @@ How to read this:
   - The energy-score head against MAF + jitter and against Transformer + FM, and both variogram
     wins, have p < 0.001 and survive.
   - The energy-score head against SSD + FM (P = 0.997, p ≈ 0.006) is borderline.
+  - **Update, 1 Dec 2026:** the exact permutation tests are less favourable than this
+    bootstrap approximation (results §4.5). Against Transformer + FM, p = 0.009 (Holm 0.08), so
+    it does *not* survive. Against SSD + FM, p = 0.023 (Holm 0.18). The win over MAF + jitter
+    and all three variogram wins survive.
 - **Use exact permutation tests on seed means** (C(20, 10) = 184,756 splits) instead of
   percentile bootstraps, which under-cover at n = 10. For heavy-tailed Solar seeds, also report
   the interquartile mean, as recommended by
@@ -334,8 +338,8 @@ Ranked by expected gain against effort on a laptop.
 |---|---|---|---|
 | 1 | Relabel Chronos-2 as in-domain in the README and results | an hour | no |
 | 2 | ~~Save forecast samples and per-window scores in `train.py`, and checkpoints~~ **done 1 Dec** | hours | no |
-| 3 | Path-level energy score, temporal variogram, unbiased estimator, calibration | a day | yes: the samples behind today's numbers were not kept |
-| 4 | Paired bootstrap over windows, Holm, permutation tests, TOST | a day | Holm and permutation tests work on today's seed-level results; the rest needs item 2 |
+| 3 | ~~Path-level energy score, temporal variogram, unbiased estimator, calibration~~ **code done 1 Dec** (metrics version 2) | a day | yes: the samples behind today's numbers were not kept |
+| 4 | ~~Paired bootstrap over windows, Holm, permutation tests, TOST~~ **done 1 Dec** (`scripts/compare.py`, results §4.5); extended backtest still open | a day | Holm and permutation tests work on today's seed-level results; the rest needs item 2 |
 | 5 | Seed-pooled forecasts for the 10-seed models | hours | yes, unless runs saved samples |
 | 6 | Schaake shuffle and time-dimension coupling for Chronos-2 | hours | no: inference only |
 | 7 | Training-history scaling, combined scoring-rule loss, validation early stopping | days | yes |

@@ -106,8 +106,10 @@ def test_transformer_is_causal():
 def test_end_to_end_run(tmp_path):
     r = run(Config(dataset="synthetic", backbone="lstm", head="gaussian", epochs=2,
                    batches_per_epoch=5, num_samples=10, d_model=32, device="cpu", out=str(tmp_path)))
-    assert not r["failed"] and set(r["metrics"]) == {"crps_sum", "crps_marginal", "energy_score",
-                                                      "variogram_score"}
+    assert not r["failed"] and {"crps_sum", "crps_marginal", "energy_score", "variogram_score",
+                                "energy_score_path", "variogram_temporal",
+                                "coverage_sum_90"} <= set(r["metrics"])
+    assert r["metrics_version"] == 2
 
 
 def test_energy_score_loss_prefers_calibrated_sampler():
@@ -152,6 +154,54 @@ def test_end_to_end_horizon_run(tmp_path):
     assert not r["failed"] and np.isfinite(r["metrics"]["crps_sum"])
 
 
+def test_unbiased_energy_score_differs_by_the_diagonal_term():
+    from fflows.metrics import _energy
+
+    rng = np.random.default_rng(0)
+    x, y = rng.normal(size=(30, 4)), rng.normal(size=4)
+    S = len(x)
+    t2u = np.mean([np.linalg.norm(x[i] - x[j]) for i in range(S) for j in range(S) if i != j])
+    old = np.linalg.norm(x - y, axis=-1).mean() - 0.5 * np.sqrt(
+        ((x[:, None] - x[None]) ** 2).sum(-1)).mean()  # metrics version 1
+    assert _energy(x, y, unbiased=False) == pytest.approx(old)
+    assert _energy(x, y) == pytest.approx(old - 0.5 * t2u / S)
+
+
+def test_path_scores_see_temporal_dependence_per_step_scores_do_not():
+    from fflows.metrics import energy_score_path, variogram_temporal
+
+    rng = np.random.default_rng(0)
+    H, N, S, W = 12, 3, 200, 40
+    # each series is a constant level over the horizon: strong dependence across time only
+    targets = [np.repeat(rng.normal(size=(1, N)), H, 0) for _ in range(W)]
+    right = [np.repeat(rng.normal(size=(S, 1, N)), H, 1) for _ in range(W)]
+    wrong = [rng.normal(size=(S, H, N)) for _ in range(W)]  # same marginals, no time dependence
+    assert variogram_temporal(targets, right) < variogram_temporal(targets, wrong)
+    assert energy_score_path(targets, right) < energy_score_path(targets, wrong)
+    es_r, es_w = energy_score(targets, right), energy_score(targets, wrong)
+    assert abs(es_r - es_w) < 0.05 * es_w  # per-step energy score can barely tell them apart
+
+
+def test_calibration_of_a_correct_forecast_with_ties():
+    from fflows.metrics import pit_histograms
+
+    rng = np.random.default_rng(1)
+    def draw(*shape):  # half exact zeros, like Solar at night
+        return np.where(rng.uniform(size=shape) < 0.5, 0.0, rng.gamma(2, 1, size=shape))
+    targets = [draw(24, 20) for _ in range(30)]
+    samples = [draw(200, 24, 20) for _ in range(30)]
+    pw = per_window_scores(targets, samples)
+    # randomised PIT stays uniform despite the ties; interval coverage over-covers with ties
+    # (the 5% quantile is an exact 0), which is why the PIT is reported too
+    assert np.allclose(pit_histograms(pw)["marginal"], 0.1, atol=0.01)
+    assert aggregate_windows(pw)["coverage_marginal_90"] > 0.9
+    cont_t = [rng.gamma(2, 1, size=(24, 20)) for _ in range(30)]
+    cont_s = [rng.gamma(2, 1, size=(200, 24, 20)) for _ in range(30)]
+    m = aggregate_windows(per_window_scores(cont_t, cont_s))
+    assert m["coverage_marginal_90"] == pytest.approx(0.9, abs=0.02)
+    assert m["coverage_marginal_50"] == pytest.approx(0.5, abs=0.02)
+
+
 def test_per_window_scores_aggregate_to_all_metrics():
     rng = np.random.default_rng(0)
     targets = [rng.gamma(2, 1, size=(6, 5)) for _ in range(3)]
@@ -159,11 +209,13 @@ def test_per_window_scores_aggregate_to_all_metrics():
     scales = [rng.uniform(0.5, 2, size=5) for _ in range(3)]
     pw = per_window_scores(targets, samples, scales)
     assert len(pw) == 3 and len(pw[0]["energy_steps"]) == 6
-    ref = all_metrics(targets, samples, scales)
     agg = aggregate_windows(pw)
-    assert agg.keys() == ref.keys()
-    for k in ref:
-        assert agg[k] == pytest.approx(ref[k], rel=1e-12)
+    ref = {"crps_sum": crps_sum(targets, samples), "crps_marginal": crps_marginal(targets, samples),
+           "energy_score": energy_score(targets, samples, scales),
+           "variogram_score": variogram_score(targets, samples, scales)}
+    for k, v in ref.items():
+        assert agg[k] == pytest.approx(v, rel=1e-12)
+    assert all_metrics(targets, samples, scales) == agg
     assert aggregate_windows(pw[1:2])["crps_sum"] == pytest.approx(pw[1]["crps_sum"])
 
 
@@ -228,3 +280,48 @@ def test_ssd_backbone_is_causal():
     x2 = x.clone()
     x2[:, 9:] += 1.0
     assert torch.allclose(bb(x2)[:, :9], bb(x)[:, :9], atol=1e-5)
+
+
+# ---------- statistics ----------
+
+def test_permutation_test_exact_values():
+    from fflows.stats import permutation_test
+
+    # complete separation at 3 vs 3: only 2 of C(6,3) = 20 splits are as extreme (two-sided)
+    assert permutation_test([1, 2, 3], [10, 11, 12]) == pytest.approx(2 / 20)
+    assert permutation_test([1, 2, 3], [10, 11, 12], alternative="less") == pytest.approx(1 / 20)
+    assert permutation_test([5, 5, 5], [5, 5, 5]) == pytest.approx(1.0)
+    rng = np.random.default_rng(0)
+    x, y = rng.normal(size=10), rng.normal(size=10)
+    assert 0 < permutation_test(x, y) <= 1  # exact path at 10 vs 10 (184,756 splits)
+
+
+def test_holm_matches_hand_computation():
+    from fflows.stats import holm
+
+    # sorted p = .01, .02, .04 with m = 3 -> .03, .04, .04 (monotone)
+    assert holm([0.04, 0.01, 0.02]) == pytest.approx([0.04, 0.03, 0.04])
+    assert holm([0.5, 0.9]) == pytest.approx([1.0, 1.0])
+
+
+def test_tost_detects_equivalence_and_its_absence():
+    from fflows.stats import tost
+
+    rng = np.random.default_rng(0)
+    a, b = 10 + 0.01 * rng.normal(size=10), 10 + 0.01 * rng.normal(size=10)
+    assert tost(a, b, margin=0.1) < 0.05
+    assert tost(a, b + 1.0, margin=0.1) > 0.5
+
+
+def test_window_paired_bootstrap_on_per_window_scores():
+    from fflows.stats import window_paired_bootstrap
+
+    rng = np.random.default_rng(0)
+    targets = [rng.gamma(2, 1, size=(4, 3)) for _ in range(5)]
+
+    def runs(bias):
+        return [per_window_scores(targets, [t[None] + bias + rng.normal(0, 1, size=(30, 4, 3))
+                                            for t in targets]) for _ in range(4)]
+    good, bad = runs(0.0), runs(2.0)
+    diff, _lo, hi, p_better, won, W = window_paired_bootstrap(good, bad, "crps_sum", reps=200)
+    assert diff < 0 and hi < 0 and p_better > 0.95 and won == W == 5
