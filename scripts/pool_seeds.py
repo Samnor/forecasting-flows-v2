@@ -1,0 +1,98 @@
+"""Seed pooling and calibration summary from saved forecasts (improvements review §4, item 1).
+
+    python scripts/pool_seeds.py runs/rerun10 --out results/pooled.md
+
+For every (dataset, model) whose runs saved ``forecasts.npz``:
+- **mean of seeds**: the metrics of each seed's own forecast, averaged over seeds (what the
+  10-seed tables report);
+- **pooled**: one forecast made of S / k samples from each of the k seeds (samples within a run
+  are i.i.d., so the first S / k are a random subset), scored as a single S-sample forecast.
+  CRPS and the energy score are convex in the forecast distribution, so for those the mixture
+  scores no worse than the average seed in expectation; the variogram score has no such
+  guarantee.
+- pooled-forecast calibration: 50% / 90% coverage for each cell and for the across-series
+  sum, and the pooled PIT histogram of the sum.
+Seeds with non-finite samples are left out of the pool and counted.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+from fflows.metrics import aggregate_windows, per_window_scores, pit_histograms
+
+SHOW = ["crps_sum", "crps_marginal", "energy_score", "energy_score_path", "variogram_score",
+        "variogram_temporal"]
+
+
+def load(dirs):
+    groups = defaultdict(list)
+    for d in dirs:
+        for f in sorted(Path(d).glob("*/forecasts.npz")):
+            r = json.loads((f.parent / "results.json").read_text())
+            c = r["config"]
+            groups[(c["dataset"], c.get("tag") or c["backbone"])].append((r, f))
+    return groups
+
+
+def pool(group):
+    finite = [(r, np.load(f)) for r, f in group]
+    finite = [(r, z) for r, z in finite if np.isfinite(z["samples"]).all()]
+    k = len(finite)
+    S = finite[0][1]["samples"].shape[1]
+    per = S // k
+    samples = np.concatenate([z["samples"][:, :per] for _, z in finite], axis=1)  # [W, k*per, H, N]
+    z0 = finite[0][1]
+    pw = per_window_scores(list(z0["targets"]), list(samples), list(z0["scales"]))
+    seeds = [r["metrics"] for r, _ in finite]
+    return {"k": k, "excluded": len(group) - k, "samples": samples.shape[1],
+            "pooled": aggregate_windows(pw), "pit": pit_histograms(pw),
+            "seed_mean": {m: float(np.mean([s[m] for s in seeds])) for m in seeds[0]},
+            "seed_sd": {m: float(np.std([s[m] for s in seeds], ddof=1)) for m in seeds[0]}}
+
+
+def markdown(res):
+    lines = []
+    for ds in sorted({d for d, _ in res}):
+        lines += [f"### {ds}", "", "Mean of seeds → pooled forecast (lower is better).", "",
+                  "| model | seeds | " + " | ".join(SHOW) + " |", "|---|---|" + "---|" * len(SHOW)]
+        for (d, m), r in sorted(res.items()):
+            if d != ds:
+                continue
+            cells = [f"{r['seed_mean'][k]:.4g} → **{r['pooled'][k]:.4g}**" for k in SHOW]
+            lines.append(f"| {m} | {r['k']} ({r['samples']} samples) | " + " | ".join(cells) + " |")
+        lines += ["", ("Calibration of the pooled forecast (nominal 0.50 / 0.90), and the PIT "
+                  "histogram of the sum in 10 bins (uniform = 0.10 each):"), "",
+                  "| model | coverage, cells | coverage, sum | PIT of the sum |", "|---|---|---|---|"]
+        for (d, m), r in sorted(res.items()):
+            if d != ds:
+                continue
+            p = r["pooled"]
+            lines.append(f"| {m} | {p['coverage_marginal_50']:.2f} / {p['coverage_marginal_90']:.2f} "
+                         f"| {p['coverage_sum_50']:.2f} / {p['coverage_sum_90']:.2f} "
+                         f"| {' '.join(f'{x:.2f}' for x in r['pit']['sum'])} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("dirs", nargs="+")
+    p.add_argument("--out")
+    a = p.parse_args()
+    res = {key: pool(g) for key, g in load(a.dirs).items()}
+    md = markdown(res)
+    print(md)
+    if a.out:
+        Path(a.out).write_text(md + "\n")
+        Path(a.out).with_suffix(".json").write_text(
+            json.dumps({f"{d}/{m}": r for (d, m), r in res.items()}, indent=1, default=float))
+
+
+if __name__ == "__main__":
+    main()

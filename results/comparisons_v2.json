@@ -1,0 +1,66 @@
+[
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_es",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)"
+ },
+ {
+  "dataset": "solar",
+  "metric": "variogram_temporal",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_es",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_jit",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)"
+ },
+ {
+  "dataset": "solar",
+  "metric": "variogram_temporal",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_jit",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_jit",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "variogram_temporal",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_jit",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_es",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "variogram_temporal",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_es",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)"
+ }
+]
