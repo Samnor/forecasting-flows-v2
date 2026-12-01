@@ -338,9 +338,9 @@ Ranked by expected gain against effort on a laptop.
 |---|---|---|---|
 | 1 | Relabel Chronos-2 as in-domain in the README and results | an hour | no |
 | 2 | ~~Save forecast samples and per-window scores in `train.py`, and checkpoints~~ **done 1 Dec** | hours | no |
-| 3 | ~~Path-level energy score, temporal variogram, unbiased estimator, calibration~~ **code done 1 Dec** (metrics version 2) | a day | yes: the samples behind today's numbers were not kept |
-| 4 | ~~Paired bootstrap over windows, Holm, permutation tests, TOST~~ **done 1 Dec** (`scripts/compare.py`, results §4.5); extended backtest still open | a day | Holm and permutation tests work on today's seed-level results; the rest needs item 2 |
-| 5 | Seed-pooled forecasts for the 10-seed models | hours | yes, unless runs saved samples |
+| 3 | ~~Path-level energy score, temporal variogram, unbiased estimator, calibration~~ **done 1 Dec** (metrics version 2; the 10-seed models re-run, results §4.6) | a day | yes: the samples behind today's numbers were not kept |
+| 4 | ~~Paired bootstrap over windows, Holm, permutation tests, TOST~~ **done 1 Dec** (`scripts/compare.py`, results §4.5–4.6); extended backtest still open | a day | Holm and permutation tests work on today's seed-level results; the rest needs item 2 |
+| 5 | ~~Seed-pooled forecasts for the 10-seed models~~ **done 1 Dec** (`scripts/pool_seeds.py`, results §4.6.3: −13 to −24% CRPS-sum) | hours | yes, unless runs saved samples |
 | 6 | Schaake shuffle and time-dimension coupling for Chronos-2 | hours | no: inference only |
 | 7 | Training-history scaling, combined scoring-rule loss, validation early stopping | days | yes |
 | 8 | Solar night handling: features, forced zeros, censoring | days | yes |

@@ -1,0 +1,274 @@
+[
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_es",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 30.72804444040163,
+  "mean_b": 28.367864888455394,
+  "iqm_a": 29.886670513549323,
+  "iqm_b": 28.180846790871403,
+  "diff": 2.360179551946235,
+  "ci": [
+   -0.2744668617198194,
+   5.18017890471716
+  ],
+  "p_better": 0.04045,
+  "p_perm": 0.1268483838143281,
+  "mde": 4.115240588039054,
+  "window": {
+   "diff": 2.360179551946235,
+   "ci": [
+    -6.533441336278619,
+    11.4362439566506
+   ],
+   "p_better": 0.2745,
+   "won": 4,
+   "windows": 7
+  },
+  "p_holm": 0.3805451514429843
+ },
+ {
+  "dataset": "solar",
+  "metric": "variogram_temporal",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_es",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.14326317704149655,
+  "mean_b": 0.10792027578822203,
+  "iqm_a": 0.1395253019318694,
+  "iqm_b": 0.10455718765123968,
+  "diff": 0.03534290125327452,
+  "ci": [
+   0.017331507239889892,
+   0.054335512487616915
+  ],
+  "p_better": 5e-05,
+  "p_perm": 0.0020784169390980537,
+  "mde": 0.027855040046289768,
+  "window": {
+   "diff": 0.03534290125327452,
+   "ci": [
+    -0.00938352538538831,
+    0.09318204871777978
+   ],
+   "p_better": 0.0625,
+   "won": 1,
+   "windows": 7
+  },
+  "p_holm": 0.008313667756392215
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_jit",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 30.72804444040163,
+  "mean_b": 32.852072323466764,
+  "iqm_a": 29.886670513549323,
+  "iqm_b": 32.43364104814213,
+  "diff": -2.1240278830651356,
+  "ci": [
+   -5.343985317643803,
+   1.1557295045096698
+  ],
+  "p_better": 0.89655,
+  "p_perm": 0.23821689146766545,
+  "mde": 4.865537509320228,
+  "window": {
+   "diff": -2.1240278830651356,
+   "ci": [
+    -10.479167592786524,
+    6.967042098512824
+   ],
+   "p_better": 0.6815,
+   "won": 4,
+   "windows": 7
+  },
+  "p_holm": 0.4764337829353309
+ },
+ {
+  "dataset": "solar",
+  "metric": "variogram_temporal",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_jit",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.14326317704149655,
+  "mean_b": 0.14184184494827473,
+  "iqm_a": 0.1395253019318694,
+  "iqm_b": 0.14016538073441812,
+  "diff": 0.0014213320932218165,
+  "ci": [
+   -0.02209484673437798,
+   0.02495858386025893
+  ],
+  "p_better": 0.44685,
+  "p_perm": 0.9132260927926562,
+  "mde": 0.03532456881774442,
+  "window": {
+   "diff": 0.0014213320932218165,
+   "ci": [
+    -0.05207846228565487,
+    0.062336070866190994
+   ],
+   "p_better": 0.464,
+   "won": 4,
+   "windows": 7
+  },
+  "p_holm": 0.9132260927926562
+ },
+ {
+  "dataset": "electricity",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_jit",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 37.65112571214385,
+  "mean_b": 70.8461042987038,
+  "iqm_a": 37.477766632647636,
+  "iqm_b": 62.36870150603065,
+  "diff": -33.194978586559955,
+  "ci": [
+   -51.93356228361389,
+   -17.451700799289988
+  ],
+  "p_better": 1.0,
+  "p_perm": 7.57756175712832e-05,
+  "mde": 26.007029798131175,
+  "window": {
+   "diff": -33.194978586559955,
+   "ci": [
+    -60.66395868004235,
+    -14.715096089788416
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 0.0004546537054276992
+ },
+ {
+  "dataset": "electricity",
+  "metric": "variogram_temporal",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_jit",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.04711573536374739,
+  "mean_b": 0.08057738760752337,
+  "iqm_a": 0.04642995917016551,
+  "iqm_b": 0.06980925417017368,
+  "diff": -0.03346165224377597,
+  "ci": [
+   -0.05880391958369206,
+   -0.01553533831611277
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.0002165017644893806,
+  "mde": 0.03357546104910387,
+  "window": {
+   "diff": -0.03346165224377597,
+   "ci": [
+    -0.06934480759980419,
+    -0.013184430531359136
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 0.001082508822446903
+ },
+ {
+  "dataset": "electricity",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_es",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 37.65112571214385,
+  "mean_b": 213.24090759672026,
+  "iqm_a": 37.477766632647636,
+  "iqm_b": 208.77010165872346,
+  "diff": -175.5897818845764,
+  "ci": [
+   -226.72310317081917,
+   -127.26322405308315
+  ],
+  "p_better": 1.0,
+  "p_perm": 1.082508822446903e-05,
+  "mde": 75.89208372391214,
+  "window": {
+   "diff": -175.5897818845764,
+   "ci": [
+    -282.2221905416979,
+    -105.6900444090785
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 8.660070579575224e-05
+ },
+ {
+  "dataset": "electricity",
+  "metric": "variogram_temporal",
+  "a": "hz_fm_asinh",
+  "b": "tmaf_es",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any metrics-v2 results existed (commit before runs/rerun10 finished)",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.04711573536374739,
+  "mean_b": 0.20221688970923424,
+  "iqm_a": 0.04642995917016551,
+  "iqm_b": 0.19932210427664573,
+  "diff": -0.15510115434548685,
+  "ci": [
+   -0.19757245991844685,
+   -0.11570338981226087
+  ],
+  "p_better": 1.0,
+  "p_perm": 1.082508822446903e-05,
+  "mde": 0.062226904265707476,
+  "window": {
+   "diff": -0.15510115434548685,
+   "ci": [
+    -0.24375974872216052,
+    -0.09338519516600564
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 8.660070579575224e-05
+ }
+]

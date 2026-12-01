@@ -13,7 +13,7 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 - Asks the same question again against what changed by 2026: linear-recurrent backbones,
   flow-matching heads, and zero-shot time-series foundation models.
 
-> **Status, 30 Nov 2026.** Everything below was run on one Apple M5 Pro laptop (Apple GPU via
+> **Status, 1 Dec 2026.** Everything below was run on one Apple M5 Pro laptop (Apple GPU via
 > MPS, plus CPU). The CUDA-only parts of the plan are not run yet.
 > - The detailed write-up, with every table and caveat:
 >   [docs/results-2026-11.md](docs/results-2026-11.md).
@@ -46,7 +46,8 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 4. **An energy-score head is the best trained model on Solar.** It replaces MAF with a
    generator trained directly on the energy score.
    - It scores **0.277** [0.246, 0.308] over 10 seeds with 0 failures. That beats V1 (0.394), and
-     its mean is below Rasul et al.'s 0.301 and every other trained model here.
+     its mean is below Rasul et al.'s 0.301 and every other trained model here. Its 10 seeds
+     pooled into one forecast score 0.224.
    - After multiplicity correction it is significantly better only than MAF + jitter (Holm
      p = 0.012). Against the flow-matching models it is still unresolved (Holm p = 0.08 and
      0.18).
@@ -55,16 +56,24 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 5. **Flow matching works on Electricity once it generates the whole horizon across series.**
    - Treating each series as a token and generating all 24 steps at once (asinh targets) gives
      **0.0311** [0.0300, 0.0323].
-   - That is level with the best MAF (0.030) on CRPS-sum. A formal equivalence within ±0.003
-     is not shown (TOST p = 0.21).
-   - It has 0/10 failures instead of 2/10, the tightest interval of any trained model, a
+   - That is level with the best MAF (0.0294) on CRPS-sum. A formal equivalence within ±0.003
+     is not shown (TOST p = 0.36).
+   - It has 0/10 failures instead of 1/10, the tightest interval of any trained model, a
      significantly better variogram score (Holm p < 0.001), and a fifth of the parameters.
+   - In a pre-registered test it also has the better temporal structure (temporal variogram,
+     Holm p = 0.0001, 7/7 test windows). On Solar it does not.
    - The per-step flow-matching head only reached 0.055 or worse.
 6. **Seed variance is the dominant effect at this scale.** Most early 3-seed "wins" didn't
    survive 10 seeds; one moved from 0.314 to 0.355. Of 13 comparisons tested with exact
    permutation tests and Holm correction, only 4 hold: the three variogram wins of whole-horizon
-   flow matching, and the energy-score head over MAF + jitter on Solar. No trained model reaches
-   V1's or Rasul et al.'s Electricity numbers.
+   flow matching, and the energy-score head over MAF + jitter on Solar. One of those (a Solar
+   variogram win) does not survive resampling the 7 test windows. No single trained model
+   reaches V1's or Rasul et al.'s Electricity numbers.
+7. **Pooling seeds beats any architecture change so far.** Scoring the 10 seeds as one
+   100-sample forecast improves every model by 13–24% CRPS-sum (Solar 0.224, Electricity
+   0.0248), because single models are over-confident about the across-series sum: their 90%
+   intervals cover it only 67–80% of the time. No Solar model has learned that night output is
+   exactly zero; their night noise happens to cancel in the sum.
 
 ---
 
@@ -97,7 +106,8 @@ an emission head over all N series jointly:
   - 50% and 90% interval coverage, and PIT histograms.
 
   The energy scores switch to the unbiased estimator, which is about 1% higher at 100 samples
-  than version 1. No reported number uses version 2 yet.
+  than version 1. The 10-seed results (§2) use version 2; the Chronos-2 and replication numbers
+  are still version 1.
 
 **Failures:** every seed is reported. A run counts as "failed" if it produced NaN/inf, or
 samples more than 100× the largest value in the window.
@@ -112,8 +122,9 @@ samples more than 100× the largest value in the window.
 |---|---|---|---|
 | Rasul et al. 2021, Transformer-MAF (paper) | per dataset | 0.301 ± 0.014 | 0.0207 |
 | V1 2022, Transformer-MAF / Reformer-MAF (best 20 of 30 runs) | per dataset | 0.394 ± 0.036 | 0.025 |
-| **This repo, faithful Transformer-MAF** (10 seeds on Elec., 5 on Solar) | per dataset | 1.08, *5/5 failed* | 0.036 [0.029, 0.043], 1/10 failed |
-| **Best trained V2 model** (10 seeds) | per dataset | **0.277** [0.246, 0.308] Transformer + energy-score head, 0/10 failed | 0.030 [0.026, 0.035] MAF + jitter, 2/10 failed; 0.0311 [0.0300, 0.0323] whole-horizon FM, 0/10 failed |
+| **This repo, faithful Transformer-MAF** (10 seeds on Elec., 5 on Solar) | per dataset | 1.08, *5/5 failed* | 0.032 [0.028, 0.036], 3/10 failed |
+| **Best trained V2 model** (10 seeds) | per dataset | **0.277** [0.246, 0.308] Transformer + energy-score head, 0/10 failed | 0.0294 [0.0256, 0.0342] MAF + jitter, 1/10 failed; 0.0311 [0.0300, 0.0323] whole-horizon FM, 0/10 failed |
+| **Best trained V2 model, 10 seeds pooled into one forecast** (an ensemble) | per dataset | **0.224** energy-score head | 0.0248 MAF + jitter |
 | **Chronos-2 + residual copula** (pretrained on these datasets) | none here | 0.266 | 0.0155 |
 | **Chronos-2, best coupling** | none | **0.264** (Gaussian copula) | **0.0150** (independent) |
 | Seasonal naive + Gaussian copula | none | 0.411 | 0.0255 |
@@ -125,55 +136,111 @@ The joint metrics favour Chronos-2 too:
 | | Solar energy | Solar variogram | Elec. energy | Elec. variogram |
 |---|---|---|---|---|
 | Chronos-2 + residual copula | **2.96** | **0.062** | **2.42** | **0.019** |
-| Best trained model, 10 seeds | 3.56 (energy-score head) | 0.076 (whole-horizon FM) | 11.3 (whole-horizon FM) | 0.100 (whole-horizon FM) |
+| Best trained model, 10 seeds | 3.53 (energy-score head) | 0.076 (whole-horizon FM) | 11.0 (whole-horizon FM) | 0.100 (whole-horizon FM) |
+
+The Chronos-2 energy scores use the version-1 estimator, about 1% lower than version 2 at 100
+samples; the gap is far larger than that.
 
 ### 2. Every trained model with 10 seeds
 
-| Model | Dataset | Failed | CRPS-sum mean [95% CI] | Median | Energy | Variogram |
-|---|---|---|---|---|---|---|
-| **Transformer + energy-score head** | Solar | 0/10 | **0.277** [0.246, 0.308] | **0.265** | **3.56** | 0.097 |
-| Transformer + flow matching, asinh targets | Solar | 0/10 | 0.335 [0.281, 0.413] | 0.292 | 4.03 | 0.125 |
-| SSD + flow matching | Solar | 0/10 | 0.338 [0.308, 0.377] | 0.314 | 4.16 | 0.131 |
-| Transformer + flow matching | Solar | 0/10 | 0.355 [0.318, 0.399] | 0.334 | 4.26 | 0.132 |
-| Transformer-MAF + jitter (σ = 0.05) | Solar | 0/10 | 0.377 [0.342, 0.417] | 0.377 | 4.17 | 0.091 |
-| Whole-horizon flow matching, asinh | Solar | 0/10 | 0.378 [0.346, 0.413] | 0.371 | 3.95 | **0.076** |
-| Transformer-MAF + jitter (σ = 0.05) | Electricity | 2/10 | **0.030** [0.026, 0.035] | **0.029** | 11.8 | 0.142 |
-| **Whole-horizon flow matching, asinh** | Electricity | **0/10** | 0.031 [**0.030, 0.032**] | 0.031 | **11.3** | **0.100** |
-| Transformer-MAF (faithful) | Electricity | 1/10 | 0.036 [0.029, 0.043] | 0.031 | 13.8 | 0.123 |
-| Transformer + energy-score head | Electricity | 0/10 | 0.0375 [0.032, 0.044] | 0.036 | 35.1 | 0.497 |
+These are the metrics-v2 reruns of 1 Dec 2026 (`runs/rerun10`), which keep samples and
+per-window scores. Path energy and temporal variogram score dependence across time as well as
+across series.
 
-**Which differences are real.** All 13 pairwise comparisons reported so far were re-tested
-with an exact permutation test on seed means and Holm-corrected as one family
-([`results/comparisons.md`](results/comparisons.md), spec in `results/comparisons.json`). The
-family was declared after the results were seen.
+| Model | Dataset | Failed | CRPS-sum mean [95% CI] | Median | Energy | Variogram | Path energy | Temporal variogram |
+|---|---|---|---|---|---|---|---|---|
+| **Transformer + energy-score head** | Solar | 0/10 | **0.277** [0.246, 0.308] | **0.265** | **3.53** | 0.097 | **28.4** | **0.110** |
+| Transformer + flow matching, asinh targets | Solar | 0/10 | 0.335 [0.281, 0.413] | 0.292 | 4.00 | 0.125 | 31.4 | 0.143 |
+| SSD + flow matching | Solar | 0/10 | 0.338 [0.308, 0.377] | 0.314 | 4.13 | 0.131 | 31.9 | 0.146 |
+| Transformer + flow matching | Solar | 0/10 | 0.355 [0.318, 0.399] | 0.334 | 4.23 | 0.132 | 32.6 | 0.150 |
+| Transformer-MAF + jitter (σ = 0.05) | Solar | 0/10 | 0.377 [0.342, 0.417] | 0.377 | 4.14 | 0.091 | 32.8 | 0.149 |
+| Whole-horizon flow matching, asinh | Solar | 0/10 | 0.378 [0.346, 0.413] | 0.371 | 3.93 | **0.076** | 30.7 | 0.153 |
+| Transformer-MAF + jitter (σ = 0.05) | Electricity | 1/10 | **0.0294** [0.0256, 0.0342] | **0.029** | 11.4 | 0.140 | 71.1 | 0.142 |
+| **Whole-horizon flow matching, asinh** | Electricity | **0/10** | 0.0311 [**0.0300, 0.0323**] | 0.031 | **11.0** | **0.100** | **63.0** | 0.095 |
+| Transformer-MAF (faithful) | Electricity | 3/10 | 0.0320 [0.0280, 0.0362] | 0.031 | 12.1 | 0.101 | 99.6 | **0.094** |
+| Transformer + energy-score head | Electricity | 0/10 | 0.0375 [0.0323, 0.0438] | 0.035 | 32.9 | 0.472 | 229 | 0.433 |
 
-| Comparison (A − B) | Δ [95% bootstrap CI] | perm p | Holm p | verdict |
-|---|---|---|---|---|
-| Solar CRPS-sum: energy-score head − MAF + jitter | −0.100 [−0.149, −0.052] | 0.001 | **0.012** | A better |
-| Solar CRPS-sum: energy-score head − Transformer + FM | −0.078 [−0.131, −0.029] | 0.009 | 0.080 | unresolved |
-| Solar CRPS-sum: energy-score head − SSD + FM | −0.061 [−0.110, −0.015] | 0.023 | 0.18 | unresolved |
-| Solar CRPS-sum: energy-score head − FM, asinh | −0.058 [−0.139, +0.008] | 0.18 | 1.0 | unresolved |
-| Solar variogram: whole-horizon FM − MAF + jitter | −0.016 [−0.023, −0.008] | 0.0004 | **0.004** | A better |
-| Solar variogram: whole-horizon FM − energy-score head | −0.022 [−0.029, −0.015] | <0.0001 | **0.0004** | A better |
-| Elec. variogram: whole-horizon FM − MAF + jitter | −0.045 [−0.074, −0.024] | 0.0001 | **0.0008** | A better |
-| Elec. energy: whole-horizon FM − MAF + jitter | −0.56 [−2.34, +1.21] | 0.56 | 1.0 | unresolved |
-| The 5 round-1 comparisons (§4.3) | | ≥ 0.17 | 1.0 | unresolved |
+The four joint scores exclude failed runs. The tests below use every run with finite scores,
+failed or not.
 
-The Electricity CRPS-sum "tie", whole-horizon FM − MAF + jitter, is +0.0007 [−0.004, +0.005].
-An equivalence test within ±0.003 (10% of the mean, chosen after the fact) gives TOST p = 0.21,
-so equivalence is not shown either.
+Runs are deterministic per device. The Electricity per-step models ran on CPU here and partly on
+MPS before, which moved the faithful MAF from 0.036 to 0.032 and MAF + jitter from 0.030 to
+0.029: switching device changes a seed's training path about as much as a new seed does.
 
-The minimum detectable difference at 80% power with 10 seeds is about 0.07–0.12 CRPS-sum on
-Solar, and about 0.007–0.012 on Electricity.
+**Which differences are real.** All pairwise comparisons were tested with an exact permutation
+test on seed means and Holm-corrected as one family. The family was declared after the results
+were seen ([`results/comparisons_rerun10.md`](results/comparisons_rerun10.md), spec in
+`results/comparisons.json`). The last column resamples the 7 test windows as well as the seeds.
+
+| Comparison (A − B) | Δ [95% seed-bootstrap CI] | perm p | Holm p | verdict | window-paired 95% CI, windows A wins |
+|---|---|---|---|---|---|
+| Solar CRPS-sum: energy-score head − MAF + jitter | −0.100 [−0.149, −0.052] | 0.001 | **0.012** | A better | [−0.236, −0.027], 6/7 |
+| Solar CRPS-sum: energy-score head − Transformer + FM | −0.078 [−0.131, −0.029] | 0.009 | 0.080 | unresolved | [−0.189, +0.066], 5/7 |
+| Solar CRPS-sum: energy-score head − SSD + FM | −0.061 [−0.110, −0.015] | 0.023 | 0.18 | unresolved | [−0.187, +0.067], 5/7 |
+| Solar CRPS-sum: energy-score head − FM, asinh | −0.058 [−0.139, +0.008] | 0.18 | 1.0 | unresolved | [−0.214, +0.051], 5/7 |
+| Solar variogram: whole-horizon FM − MAF + jitter | −0.016 [−0.023, −0.008] | 0.0004 | **0.004** | A better | [−0.030, −0.003], 6/7 |
+| Solar variogram: whole-horizon FM − energy-score head | −0.022 [−0.029, −0.015] | <0.0001 | **0.0004** | A better | **[−0.073, +0.013], 3/7** |
+| Elec. variogram: whole-horizon FM − MAF + jitter | −0.045 [−0.073, −0.023] | 0.0001 | **0.0008** | A better | [−0.089, −0.017], 7/7 |
+| Elec. energy: whole-horizon FM − MAF + jitter | −0.50 [−2.23, +1.23] | 0.59 | 1.0 | unresolved | [−2.57, +1.50], 4/7 |
+| The 5 round-1 comparisons (§4.3) | | ≥ 0.17 | 1.0 | unresolved | |
+
+- The same four comparisons hold as before the rerun. Three of them also hold when the test
+  windows are resampled. The Solar variogram win over the energy-score head comes from a few
+  windows (3/7), so it may not carry over to another test period.
+- The Electricity CRPS-sum "tie", whole-horizon FM − MAF + jitter, is +0.0017
+  [−0.0032, +0.0056]. An equivalence test within ±0.003 (chosen after the fact) gives TOST
+  p = 0.36, so equivalence is not shown either.
+- The minimum detectable difference at 80% power with 10 seeds is about 0.07–0.12 CRPS-sum on
+  Solar, and about 0.007–0.009 on Electricity.
+
+**Pre-registered: does generating the whole horizon model time better?** Eight tests were
+committed before any metrics-v2 result existed (`results/comparisons_v2.json`, output in
+[`results/comparisons_v2_results.md`](results/comparisons_v2_results.md)): whole-horizon FM
+against the energy-score head and MAF + jitter, on the path energy score and the temporal
+variogram, Holm over the 8.
+- **Electricity: yes.** It beats MAF + jitter on the temporal variogram (−0.058, Holm
+  p = 0.0001) and the energy-score head on both scores (Holm p = 0.0001), each in 7/7 windows.
+  The path energy against MAF + jitter is unresolved (Holm p = 0.72).
+- **Solar: no.** Nothing favours it, and the energy-score head has the *better* temporal
+  variogram (+0.043, Holm p = 0.0024, though only just across zero when windows are resampled).
+
+**Pooling seeds.** Scoring one forecast made of 10 samples from each of the 10 seeds,
+instead of averaging the seeds' scores, improves every model on every metric
+([`results/pooled.md`](results/pooled.md)):
+
+| CRPS-sum, mean of 10 seeds → pooled | Solar | Electricity |
+|---|---|---|
+| Transformer + energy-score head | 0.277 → **0.224** | 0.0375 → 0.0304 |
+| SSD + flow matching | 0.338 → 0.258 | – |
+| Transformer + flow matching, asinh | 0.335 → 0.266 | – |
+| Whole-horizon flow matching, asinh | 0.378 → 0.305 | 0.0311 → 0.0270 |
+| Transformer-MAF + jitter | 0.377 → 0.328 | 0.0294 → **0.0248** |
+| Transformer-MAF (faithful) | – | 0.0320 → 0.0263 |
+
+The gain (13–24%) is bigger than any difference between models. A pooled forecast is a
+10-model ensemble, so compare it with ensembles, not with the single-model numbers in papers.
+
+**Calibration.** Single models are over-confident about the across-series sum: their central
+90% intervals cover it only 67–80% of the time, on both datasets. Pooling restores most of that
+(0.79–0.94 on Solar, 0.86–0.93 on Electricity).
+- The energy-score head is the exception. It is the best-calibrated single model on Solar, and
+  over-dispersed on Electricity (97% coverage at 90%). That explains its poor Electricity joint
+  scores.
+- No Solar model learns that night output is exactly zero (85 of the 168 test steps). Their
+  night samples scatter around zero and the noise cancels in the sum. Clipping samples at zero
+  therefore makes CRPS-sum *worse* (details in
+  [results §4.6.5](docs/results-2026-11.md#465-solars-night-zeros-exploratory)).
 
 How to read this:
 - **Single runs vary widely.** On Solar they range from 0.26 to 0.62 for most models, so medians
-  are the steadier summary.
+  are the steadier summary, and pooling seeds helps more than any architecture change so far.
 - **The metrics disagree.** On Solar the best CRPS-sum model (energy-score head) is not the
-  best variogram model (whole-horizon FM). CRPS-sum only scores the *sum* over series, and can
-  hide how well the dependence between them is captured.
+  best cross-series variogram model (whole-horizon FM), but it is the best temporal one.
+  CRPS-sum only scores the *sum* over series, and can hide how well the dependence between them
+  is captured.
 - **Percentile bootstraps over 10 seeds under-cover.** They made several gaps look
-  significant that the exact permutation test with Holm correction does not support.
+  significant that the exact permutation test with Holm correction does not support, and
+  resampling the test windows widens intervals another 2–3×.
 
 ### 3. Replicating V1, and why the original models break
 
@@ -282,19 +349,22 @@ Numbers are CRPS-sum, Solar / Electricity. Details:
 
 - **Seeds:** ten trained models have 10 seeds each. The replication has 5 seeds and the
   first-pass V2 runs have 3; Rasul et al. used 20.
-  - Only the four Holm-significant differences above should be claimed.
-  - The test family was declared after the results were seen, so even those are exploratory.
-  - All tests resample seeds only. The 7 test windows are treated as fixed, because runs before
-    1 Dec 2026 did not keep per-window scores.
+  - Only the four Holm-significant differences above should be claimed, and one of them does not
+    survive resampling the test windows.
+  - That test family was declared after the results were seen, so even those are exploratory.
+    The 8 path-level tests were declared before their results existed.
+  - There are only 7 test windows. Resampling them widens intervals 2–3×, so a longer backtest
+    is the next step for the statistics.
 - **Contamination:** Chronos-2's training corpus includes Electricity and NREL Solar
   ([arXiv:2510.15821](https://arxiv.org/abs/2510.15821), Table 6). Treat its numbers as
   in-domain, not zero-shot. A test set newer than the models is needed for a fair comparison
   ([improvements §3](docs/improvements-2026-11.md#3-pretraining-contamination)).
 - **Architecture differs from the paper:** every backbone here is decoder-only and causal, over
   context + horizon. Rasul et al. and V1 used encoder-decoders.
-- **Hardware:** results are from Apple MPS and CPU, and the two give slightly different
-  numbers. Each run records its device; for example, most Electricity energy-score seeds ran
-  on CPU. The CUDA-only backbones are wired up but untested: Gated DeltaNet, GLA and Mamba-2
+- **Hardware:** results are from Apple MPS and CPU. A run is exactly reproducible on one device,
+  but the same seed on the other device trains differently and scores about as differently as
+  another seed would. Each run records its device; in the 10-seed reruns the Electricity
+  per-step models ran on CPU and everything else on MPS. The CUDA-only backbones are wired up but untested: Gated DeltaNet, GLA and Mamba-2
   via the `flash-linear-attention` and `mamba-ssm` libraries.
 - **Not run yet:** TimesFM-3, Timestral and TiRex adapters. The xLSTM backbone is not wired up.
 
@@ -303,14 +373,15 @@ Numbers are CRPS-sum, Solar / Electricity. Details:
 A literature review of how to improve these results is in
 [docs/improvements-2026-11.md](docs/improvements-2026-11.md). In short, in this order:
 
-1. **Measure better before training more.**
-   - Score dependence across time as well as across series. Today's energy and variogram
-     scores are per time step, so they miss what the whole-horizon models do well.
-   - Use the unbiased energy-score estimator, and add calibration checks.
-   - Save per-window scores and forecast samples, and compare models paired by window, with a
-     multiplicity correction.
+1. ~~**Measure better before training more**~~ (done 1 Dec 2026: path-level scores, unbiased
+   energy score, calibration, saved samples, window-paired tests with Holm; see
+   [results §4.6](docs/results-2026-11.md#46-metrics-v2-rerun-path-scores-pooled-seeds-and-calibration-1-dec-2026)).
+   Still open: a backtest with many more test windows.
 2. **Cheap fixes to the trained models.**
-   - Pool seeds into one forecast.
+   - ~~Pool seeds into one forecast~~ (done: −13 to −24% CRPS-sum). Report pooled rows from now
+     on, next to per-seed means.
+   - Make Solar's night output exactly zero: a mask from the time features, or a point mass at
+     zero. Clipping after the fact makes things worse.
    - Scale each series by its training history instead of the last 24 steps. A near-identical
      energy-score Transformer reports 0.0216 on Electricity that way, against 0.0375 here.
    - Train on energy + variogram + CRPS of the sum, with early stopping on validation windows.
@@ -346,8 +417,15 @@ python scripts/run_grid.py v1_exp1 v1_exp2 --workers 4                       # V
 python scripts/run_grid.py v2 v2b confirm10 --workers 3 --device cpu --threads 4 --reverse
 python scripts/run_grid.py v3 confirm10_v3 --workers 3        # energy-score + whole-horizon
 python scripts/summarize.py runs/v1_exp1 runs/v1_exp2 runs/v2 runs/v3 --out results/summary.md
-# pre-declared comparisons: exact permutation tests + Holm, TOST, window-paired bootstrap
-python scripts/compare.py --spec results/comparisons.json --out results/comparisons.md
+# the canonical 10-seed runs (metrics v2, saved samples + checkpoints), ~3 h on an M5 Pro
+python scripts/run_grid.py rerun10 --workers 3
+python scripts/run_grid.py rerun10 --only tmaf_es tmaf tmaf_jit --workers 3 --device cpu --threads 4 --reverse
+# comparisons: exact permutation tests + Holm, TOST, window-paired bootstrap
+python scripts/compare.py --spec results/comparisons.json --dirs runs/rerun10 --out results/comparisons_rerun10.md
+python scripts/compare.py --spec results/comparisons_v2.json --dirs runs/rerun10 --out results/comparisons_v2_results.md
+# seed pooling and calibration from the saved samples; re-scoring with post-processing
+python scripts/pool_seeds.py runs/rerun10 --out results/pooled.md
+python scripts/rescore.py runs/rerun10 --out runs/rerun10_clip0 --clip-min 0
 
 # memory / speed sweeps (no data needed)
 python scripts/memory_sweep.py --models tmaf rmaf lsh_tmaf rmaf_full ssd lstm_maf \
@@ -404,7 +482,8 @@ src/fflows/
   profiling.py       allocator-based train-step memory, peak memory / time
   train.py           CLI: train + evaluate one config -> runs/<grid>/<name>/{results.json,
                      forecasts.npz, model.pt}
-scripts/             run_grid.py, summarize.py, compare.py, memory_sweep.py, zero_shot_fm.py
+scripts/             run_grid.py, summarize.py, compare.py, pool_seeds.py, rescore.py,
+                     memory_sweep.py, zero_shot_fm.py
 results/             committed result tables (markdown / JSON / CSV)
 docs/                results, improvement and experiment reviews, plan, V1 summary + PDF
 tests/               metrics, MADE masks, flow normalisation, causality, SSD vs recurrence, copula,

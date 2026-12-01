@@ -12,7 +12,9 @@ For every (dataset, model) whose runs saved ``forecasts.npz``:
   guarantee.
 - pooled-forecast calibration: 50% / 90% coverage for each cell and for the across-series
   sum, and the pooled PIT histogram of the sum.
-Seeds with non-finite samples are left out of the pool and counted.
+Seeds with non-finite samples are left out of the pool and counted. ``--clip-min 0`` clips the
+samples at zero before scoring (see ``scripts/rescore.py``); per-seed means then come from the
+re-scored copies when ``--seed-dirs`` points at them.
 """
 
 from __future__ import annotations
@@ -40,16 +42,19 @@ def load(dirs):
     return groups
 
 
-def pool(group):
+def pool(group, clip_min=None, seed_metrics=None):
     finite = [(r, np.load(f)) for r, f in group]
     finite = [(r, z) for r, z in finite if np.isfinite(z["samples"]).all()]
     k = len(finite)
     S = finite[0][1]["samples"].shape[1]
     per = S // k
     samples = np.concatenate([z["samples"][:, :per] for _, z in finite], axis=1)  # [W, k*per, H, N]
+    if clip_min is not None:
+        samples = np.maximum(samples, clip_min)
     z0 = finite[0][1]
     pw = per_window_scores(list(z0["targets"]), list(samples), list(z0["scales"]))
-    seeds = [r["metrics"] for r, _ in finite]
+    seeds = [(seed_metrics or {}).get(Path(f).parent.name, r["metrics"]) for r, f in group
+             if any(r is q for q, _ in finite)]
     return {"k": k, "excluded": len(group) - k, "samples": samples.shape[1],
             "pooled": aggregate_windows(pw), "pit": pit_histograms(pw),
             "seed_mean": {m: float(np.mean([s[m] for s in seeds])) for m in seeds[0]},
@@ -84,8 +89,13 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("dirs", nargs="+")
     p.add_argument("--out")
+    p.add_argument("--clip-min", type=float)
+    p.add_argument("--seed-dirs", nargs="*", default=[],
+                   help="re-scored copies (scripts/rescore.py) to take per-seed metrics from")
     a = p.parse_args()
-    res = {key: pool(g) for key, g in load(a.dirs).items()}
+    seed_metrics = {f.parent.name: json.loads(f.read_text())["metrics"]
+                    for d in a.seed_dirs for f in Path(d).glob("*/results.json")}
+    res = {key: pool(g, a.clip_min, seed_metrics) for key, g in load(a.dirs).items()}
     md = markdown(res)
     print(md)
     if a.out:

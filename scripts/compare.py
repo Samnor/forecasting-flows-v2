@@ -116,6 +116,8 @@ def main():
     p.add_argument("--out")
     p.add_argument("--window-reps", type=int, default=2000)
     a = p.parse_args()
+    if a.out and Path(a.out).with_suffix(".json").resolve() == Path(a.spec).resolve():
+        p.error("--out would overwrite the spec (it also writes <out>.json); choose another name")
     rows = compare(json.loads(Path(a.spec).read_text()), load(a.dirs), a.window_reps)
     md = markdown(rows)
     print(md)
