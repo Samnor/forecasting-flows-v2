@@ -4,8 +4,11 @@
         --dirs runs/v1_exp1 runs/v2 runs/v3 --out results/comparisons.md
 
 The spec is a JSON list of comparisons, each
-    {"dataset": ..., "a": tag, "b": tag, "metric": ..., "test": "superiority" | "equivalence",
-     "margin": float (equivalence only), "note": optional}
+    {"dataset": ..., "a": tag, "b": tag, "metric": ..., "test": "superiority" | "equivalence"
+     | "paired", "margin": float (equivalence only), "note": optional}
+"paired" is for two versions of the same runs (e.g. ``scripts/rescore.py`` with a tag suffix):
+runs are matched by seed and tested with an exact sign-flip permutation test; it joins the Holm
+family like a superiority comparison.
 All metrics are lower-is-better. Per comparison it reports:
 - seed means, a bootstrap 95% CI of the difference and P(A better);
 - an exact two-sided permutation p-value on seed means, Holm-adjusted over all superiority
@@ -26,7 +29,16 @@ from pathlib import Path
 
 import numpy as np
 
-from fflows.stats import boot_diff, holm, iqm, mde, permutation_test, tost, window_paired_bootstrap
+from fflows.stats import (
+    boot_diff,
+    holm,
+    iqm,
+    mde,
+    paired_permutation_test,
+    permutation_test,
+    tost,
+    window_paired_bootstrap,
+)
 
 
 def load(dirs):
@@ -48,16 +60,34 @@ def _values(rs, metric):
 def compare(spec, runs, reps_window=2000):
     rows = []
     for c in spec:
-        a, ra, xa = _values(runs[(c["dataset"], c["a"])], c["metric"])
-        b, rb, xb = _values(runs[(c["dataset"], c["b"])], c["metric"])
+        ga, gb = runs[(c["dataset"], c["a"])], runs[(c["dataset"], c["b"])]
+        if c.get("test") == "paired":  # keep seeds present in both, in the same order
+            seeds = sorted({r["config"]["seed"] for r in ga} & {r["config"]["seed"] for r in gb})
+            ga = [next(r for r in ga if r["config"]["seed"] == s) for s in seeds]
+            gb = [next(r for r in gb if r["config"]["seed"] == s) for s in seeds]
+        a, ra, xa = _values(ga, c["metric"])
+        b, rb, xb = _values(gb, c["metric"])
+        if c.get("test") == "paired" and len(a) != len(b):
+            rows.append({**c, "error": "paired runs with a non-finite metric"})
+            continue
         if len(a) < 2 or len(b) < 2:
             rows.append({**c, "error": f"too few runs ({len(a)} vs {len(b)})"})
             continue
-        diff, lo, hi, p_better = boot_diff(a, b)
+        if c.get("test") == "paired":  # bootstrap seeds jointly, and MDE from the differences
+            d = a - b
+            boots = d[np.random.default_rng(0).integers(0, len(d), (20_000, len(d)))].mean(1)
+            diff, (lo, hi), p_better = d.mean(), np.percentile(boots, [2.5, 97.5]), np.mean(boots < 0)
+        else:
+            diff, lo, hi, p_better = boot_diff(a, b)
         row = {**c, "n_a": len(a), "n_b": len(b), "excluded": xa + xb,
                "mean_a": a.mean(), "mean_b": b.mean(), "iqm_a": iqm(a), "iqm_b": iqm(b),
                "diff": diff, "ci": (lo, hi), "p_better": p_better,
-               "p_perm": permutation_test(a, b), "mde": mde(a, b)}
+               "p_perm": paired_permutation_test(a, b) if c.get("test") == "paired"
+               else permutation_test(a, b),
+               "mde": (2.801585 * (a - b).std(ddof=1) / np.sqrt(len(a)) if c.get("test") == "paired"
+                       else mde(a, b))}
+        if c.get("test") == "paired":
+            row["better_seeds"] = int((a < b).sum())
         if c.get("test") == "equivalence":
             row["p_tost"] = tost(a, b, c["margin"])
         if all("per_window" in r for r in ra + rb):
@@ -66,7 +96,7 @@ def compare(spec, runs, reps_window=2000):
             row["window"] = {"diff": pw[0], "ci": (pw[1], pw[2]), "p_better": pw[3],
                              "won": pw[4], "windows": pw[5]}
         rows.append(row)
-    sup = [i for i, r in enumerate(rows) if "error" not in r and r.get("test", "superiority") == "superiority"]
+    sup = [i for i, r in enumerate(rows) if "error" not in r and r.get("test", "superiority") in ("superiority", "paired")]
     for i, p in zip(sup, holm([rows[i]["p_perm"] for i in sup])):
         rows[i]["p_holm"] = p
     return rows
@@ -80,9 +110,10 @@ def verdict(r, alpha=0.05):
     if r.get("test") == "equivalence":
         return (f"equivalent within ±{r['margin']:g}" if r["p_tost"] < alpha
                 else f"not shown equivalent (±{r['margin']:g})")
+    extra = f", A better in {r['better_seeds']}/{r['n_a']} seeds" if "better_seeds" in r else ""
     if r["p_holm"] < alpha:
-        return "**A better**" if r["diff"] < 0 else "**B better**"
-    return "unresolved"
+        return ("**A better**" if r["diff"] < 0 else "**B better**") + extra
+    return "unresolved" + extra
 
 
 def markdown(rows):

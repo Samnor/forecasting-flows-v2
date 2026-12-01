@@ -7,6 +7,8 @@ and B; per-window functions take, for each seed, the list of per-window score di
 - ``permutation_test``: exact (or Monte Carlo) permutation test on the difference of seed means.
   Exact at 10 vs 10 seeds (184,756 splits); unlike percentile bootstraps it does not under-cover
   at small n.
+- ``paired_permutation_test``: exact sign-flip test on per-seed differences, for two versions of
+  the same runs (e.g. with and without post-processing).
 - ``holm``: Holm step-down adjustment of a family of p-values.
 - ``tost``: equivalence test (two one-sided permutation tests) for |mean A - mean B| < margin.
 - ``boot_diff``: percentile bootstrap CI of the difference of seed means.
@@ -51,6 +53,20 @@ def permutation_test(a, b, alternative: str = "two-sided", max_exact: int = 300_
     if alternative == "greater":
         return float(np.mean(d >= obs - eps))
     return float(np.mean(np.abs(d) >= abs(obs) - eps))
+
+
+def paired_permutation_test(a, b, max_exact: int = 20, n_mc: int = 200_000, seed: int = 0) -> float:
+    """Two-sided p-value for mean(a - b) = 0, where a[i] and b[i] come from the same seed.
+    Exact over all 2^n sign flips for n <= max_exact."""
+    d = np.asarray(a, float) - np.asarray(b, float)
+    n = len(d)
+    if n <= max_exact:
+        signs = 1 - 2 * ((np.arange(2**n)[:, None] >> np.arange(n)) & 1)
+    else:
+        signs = np.random.default_rng(seed).choice([-1, 1], (n_mc, n))
+    stats = np.abs((signs * d).mean(1))
+    obs = abs(d.mean())
+    return float(np.mean(stats >= obs - 1e-12 * max(1.0, obs)))
 
 
 def holm(pvals) -> list[float]:

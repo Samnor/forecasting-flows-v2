@@ -24,6 +24,7 @@ from .data import WindowSampler, eval_batch, load_dataset
 from .horizon import HorizonForecaster
 from .metrics import METRICS_VERSION, aggregate_windows, history_scales, per_window_scores
 from .model import FlowForecaster
+from .postprocess import apply_zero_gate, zero_gate
 from .profiling import measure, pick_device, train_step_memory
 
 
@@ -53,6 +54,7 @@ class Config:
     tag: str = ""
     save_samples: bool = True  # forecasts.npz: samples, targets and scales of every test window
     save_checkpoint: bool = True  # model.pt: final weights
+    zero_gate_days: int = 0  # >0: structural zeros from the history (fflows.postprocess); 0 = off
 
 
 def _git_rev() -> str | None:
@@ -127,6 +129,9 @@ def run(cfg: Config) -> dict:
             for i, w in enumerate(ds.test_windows):
                 b = eval_batch(w, model.past_len, ds.horizon, ds.periods, ds.test_offset(i))
                 s = model.sample(b.to(device), cfg.num_samples)[0].float().cpu().numpy()
+                if cfg.zero_gate_days > 0:
+                    gate = zero_gate(w[: -ds.horizon], ds.horizon, ds.periods[0], cfg.zero_gate_days)
+                    s = apply_zero_gate(s, gate)
                 samples.append(s)  # [S, H, N]
                 targets.append(b.future[0].numpy())
         # V1 counted runs with NaN/inf forecasts as failures; we also count forecasts that

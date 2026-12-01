@@ -325,3 +325,48 @@ def test_window_paired_bootstrap_on_per_window_scores():
     good, bad = runs(0.0), runs(2.0)
     diff, _lo, hi, p_better, won, W = window_paired_bootstrap(good, bad, "crps_sum", reps=200)
     assert diff < 0 and hi < 0 and p_better > 0.95 and won == W == 5
+
+
+# ---------- zero gate ----------
+
+def test_zero_gate_uses_only_the_matching_past_hours():
+    from fflows.postprocess import apply_zero_gate, zero_gate
+
+    period, days, H = 24, 7, 24
+    hist = np.ones((period * 10, 3))
+    hist[3::period, 0] = 0  # series 0: zero at hour 3 every day
+    hist[3::period, 1] = 0  # series 1: same, except 2 days ago
+    hist[-2 * period + 3, 1] = 5.0
+    hist[5::period, 2] = 0  # series 2: zero at hour 5, but only for the last 6 days
+    hist[-7 * period + 5, 2] = 1.0
+    m = zero_gate(hist, H, period, days)
+    assert m.shape == (H, 3) and m.sum() == 1 and m[3, 0]
+    # longer than one period: step 27 is hour 3 of the day after tomorrow, still from the past
+    assert zero_gate(hist, 2 * period, period, days)[period + 3, 0]
+    # not enough history -> no gating
+    assert not zero_gate(hist[: 3 * period], H, period, days).any()
+    s = np.random.default_rng(0).normal(size=(5, H, 3)).astype(np.float32)
+    g = apply_zero_gate(s, m)
+    assert (g[:, 3, 0] == 0).all() and np.array_equal(g[:, ~m], s[:, ~m]) and g.dtype == s.dtype
+
+
+def test_paired_permutation_test_exact_values():
+    from fflows.stats import paired_permutation_test
+
+    a, b = np.arange(10.0), np.arange(10.0) + 1  # every seed better by 1: 2 of 2^10 flips as extreme
+    assert paired_permutation_test(a, b) == pytest.approx(2 / 1024)
+    assert paired_permutation_test(a, a) == pytest.approx(1.0)
+
+
+def test_run_with_zero_gate(tmp_path):
+    from fflows.train import run_name
+
+    ds = make_synthetic()
+    cfg = Config(dataset="synthetic", backbone="lstm", head="gaussian", epochs=1, batches_per_epoch=2,
+                 num_samples=5, d_model=16, device="cpu", out=str(tmp_path), zero_gate_days=2)
+    run(cfg)
+    f = np.load(tmp_path / run_name(cfg) / "forecasts.npz")
+    from fflows.postprocess import zero_gate
+    for w, s in zip(ds.test_windows, f["samples"]):
+        m = zero_gate(w[: -ds.horizon], ds.horizon, ds.periods[0], 2)
+        assert (s[:, m] == 0).all()

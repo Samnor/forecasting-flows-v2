@@ -1,0 +1,98 @@
+[
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "tmaf_es+gate7",
+  "b": "tmaf_es",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "tmaf_fm+gate7",
+  "b": "tmaf_fm",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "tmaf_fm_asinh+gate7",
+  "b": "tmaf_fm_asinh",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "ssd_fm+gate7",
+  "b": "ssd_fm",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "tmaf_jit+gate7",
+  "b": "tmaf_jit",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "hz_fm_asinh+gate7",
+  "b": "hz_fm_asinh",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "tmaf_es+gate7",
+  "b": "tmaf_es",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "tmaf_fm+gate7",
+  "b": "tmaf_fm",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "tmaf_fm_asinh+gate7",
+  "b": "tmaf_fm_asinh",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "ssd_fm+gate7",
+  "b": "ssd_fm",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "tmaf_jit+gate7",
+  "b": "tmaf_jit",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh+gate7",
+  "b": "hz_fm_asinh",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7"
+ }
+]
