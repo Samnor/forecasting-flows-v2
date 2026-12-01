@@ -2,7 +2,8 @@
 
 **Status, 30 Nov 2026.** E0 and E2 are done, E1 is done on the Mac (CUDA part open), E3 has
 Chronos-2 only, and E4 is not started. Results: [results-2026-11.md](results-2026-11.md).
-What to try next, from the literature: [improvements-2026-11.md](improvements-2026-11.md).
+What to try next, from the literature: [improvements-2026-11.md](improvements-2026-11.md) and
+[experiment-ideas-2026-11.md](experiment-ideas-2026-11.md).
 What V1 did: [v1-summary.md](v1-summary.md).
 
 ## 1. What changed between 2022 and 2026

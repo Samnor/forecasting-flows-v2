@@ -17,7 +17,9 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 > MPS, plus CPU). The CUDA-only parts of the plan are not run yet.
 > - The detailed write-up, with every table and caveat:
 >   [docs/results-2026-11.md](docs/results-2026-11.md).
-> - What the literature says to do next: [docs/improvements-2026-11.md](docs/improvements-2026-11.md).
+> - What the literature says to do next: [docs/improvements-2026-11.md](docs/improvements-2026-11.md)
+>   (fixes and improvements) and [docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md)
+>   (new experiments).
 
 ---
 
@@ -288,7 +290,9 @@ A literature review of how to improve these results is in
 4. **The real 2026 efficiency comparison, on a CUDA GPU:** FlashAttention vs Gated DeltaNet vs
    Mamba-2 vs xLSTM.
 
-The original plan, with research questions and sources, is in
+Further experiments, from inference-cost profiling to synthetic pretraining, are in
+[docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md). The original plan, with
+research questions and sources, is in
 [docs/research-plan.md](docs/research-plan.md).
 
 ---
@@ -353,7 +357,7 @@ src/fflows/
   train.py           CLI: train + evaluate one config -> runs/<grid>/<name>/results.json
 scripts/             run_grid.py, summarize.py, memory_sweep.py, zero_shot_fm.py
 results/             committed result tables (markdown / JSON / CSV)
-docs/                results write-up, improvement review, research plan, V1 summary + PDF
+docs/                results, improvement and experiment reviews, plan, V1 summary + PDF
 tests/               metrics, MADE masks, flow normalisation, causality, SSD vs recurrence, copula,
                      energy-score propriety, whole-horizon no-future-leak
 ```
@@ -364,6 +368,8 @@ tests/               metrics, MADE masks, flow normalisation, causality, SSD vs 
   diagnosis and caveat.
 - [docs/improvements-2026-11.md](docs/improvements-2026-11.md): literature review of how to
   improve the results, with a prioritised list.
+- [docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md): literature review of
+  new experiments: efficiency, evaluation settings, datasets and modelling.
 - [docs/research-plan.md](docs/research-plan.md): the 2026 landscape, research questions,
   experiments E0–E4, and sources.
 - [docs/v1-summary.md](docs/v1-summary.md): what the 2022 thesis did and found.
