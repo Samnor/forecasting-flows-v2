@@ -21,19 +21,15 @@ from pathlib import Path
 
 import numpy as np
 
-from fflows.data import load_dataset
 from fflows.metrics import METRICS_VERSION, aggregate_windows, per_window_scores
-from fflows.postprocess import apply_zero_gate, zero_gate
+from fflows.postprocess import apply_zero_gate, dataset_zero_gates
 
 _DATA = {}
 
 
-def gates(dataset: str, days: int) -> list[np.ndarray]:
-    """Zero-gate masks [H, N] for each test window of a dataset (cached per process)."""
-    if (dataset, days) not in _DATA:
-        ds = load_dataset(dataset)
-        _DATA[dataset, days] = [zero_gate(w[: -ds.horizon], ds.horizon, ds.periods[0], days)
-                                for w in ds.test_windows], [w[-ds.horizon :] for w in ds.test_windows]
+def gates(dataset: str, days: int):
+    if (dataset, days) not in _DATA:  # cached per worker process
+        _DATA[dataset, days] = dataset_zero_gates(dataset, days)
     return _DATA[dataset, days]
 
 

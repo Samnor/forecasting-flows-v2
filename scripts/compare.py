@@ -92,7 +92,8 @@ def compare(spec, runs, reps_window=2000):
             row["p_tost"] = tost(a, b, c["margin"])
         if all("per_window" in r for r in ra + rb):
             pw = window_paired_bootstrap([r["per_window"] for r in ra], [r["per_window"] for r in rb],
-                                         c["metric"], reps=reps_window)
+                                         c["metric"], reps=reps_window,
+                                         paired_seeds=c.get("test") == "paired")
             row["window"] = {"diff": pw[0], "ci": (pw[1], pw[2]), "p_better": pw[3],
                              "won": pw[4], "windows": pw[5]}
         rows.append(row)

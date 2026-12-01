@@ -30,3 +30,12 @@ def zero_gate(history: np.ndarray, horizon: int, period: int = 24, days: int = 7
 def apply_zero_gate(samples: np.ndarray, mask: np.ndarray) -> np.ndarray:
     """samples [S, H, N], mask [H, N] -> samples with the masked cells set to 0."""
     return np.where(mask[None], 0.0, samples).astype(samples.dtype)
+
+
+def dataset_zero_gates(name: str, days: int = 7) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """(gate mask [H, N], target [H, N]) for every test window of a dataset."""
+    from .data import load_dataset
+
+    ds = load_dataset(name)
+    return ([zero_gate(w[: -ds.horizon], ds.horizon, ds.periods[0], days) for w in ds.test_windows],
+            [w[-ds.horizon :] for w in ds.test_windows])

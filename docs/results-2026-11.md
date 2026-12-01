@@ -58,7 +58,8 @@ Contents: [Headline](#headline) · [1. Replication](#1-v1-exp-1-crps-sum-benchma
      Electricity (7/7 windows), but not on Solar, where the energy-score head has the better
      temporal variogram.
    - No model learns Solar's exact night zeros. Their night noise cancels in the sum, so
-     clipping it at zero makes CRPS-sum worse.
+     clipping it at zero makes CRPS-sum worse. A zero gate from the history (§4.7) fixes the
+     nights exactly and improves CRPS-sum for every model and seed, but only by 0.3–3.6%.
    - The window-paired bootstrap widens intervals 2–3×. One of the four Holm-significant wins
      (Solar variogram, whole-horizon FM over the energy-score head) does not survive it.
 
@@ -643,6 +644,61 @@ night noise cancels in the sum. This makes the Solar night item in the improveme
 (§4, item 4: forced zeros when the sun is down, a point mass at zero) more important than it
 looked, and the CRPS-sum ranking on Solar partly rewards noise that happens to cancel.
 
+### 4.7 A zero gate for Solar's nights (1 Dec 2026)
+
+§4.6.5 found that no model samples Solar's exact night zeros. The fix tested here is a
+**zero gate** (`fflows.postprocess.zero_gate`, `train.py --zero-gate-days 7`):
+- A forecast cell is a structural zero when its series was exactly 0 at the same hour on each of
+  the previous 7 days. Those cells are set to 0 in every sample, and the rest are left as sampled.
+- It uses only the history, so it is part of the forecasting rule. Applying it to the saved
+  samples (`scripts/rescore.py --zero-gate-days 7`) gives exactly the forecasts that the same
+  models would produce with the gate switched on. No retraining was needed.
+- 7 days was fixed in advance, and the 12 tests below were committed (`results/comparisons_gate.json`,
+  d7ed1c8) before any gated score was computed.
+
+**The gate is accurate.** Over the 7 Solar test windows it gates 54% of cells. It never gates a
+cell whose true value is non-zero, and it catches 97.8% of the true zeros. It gates all series
+in the same 12–13 night steps of every forecast and almost nothing in daytime, so in practice it
+is an exact night mask. On Electricity it would gate 0.5% of cells and get 8 of them wrong, so
+it was not applied there.
+
+**Pre-registered tests: gated − ungated**, paired by seed (exact sign-flip test, 1,024 sign
+patterns), Holm over 12 ([`results/comparisons_gate_results.md`](../results/comparisons_gate_results.md)).
+The smallest attainable Holm p is 12 × 2/1024 = 0.023.
+
+| Model | CRPS-sum ungated → gated | seeds better | path energy, Δ | seeds better |
+|---|---|---|---|---|
+| Transformer + energy-score head | 0.2771 → 0.2762 (−0.3%) | 10/10 | −0.001 (Holm 0.023) | 10/10 |
+| Transformer + FM | 0.3546 → 0.3489 (−1.6%) | 10/10 | +0.006 (0.47) | 3/10 |
+| Transformer + FM, asinh | 0.3354 → 0.3329 (−0.7%) | 10/10 | +0.005 (0.47) | 2/10 |
+| SSD + FM | 0.3379 → 0.3343 (−1.1%) | 10/10 | +0.014 (0.47) | 2/10 |
+| MAF + jitter | 0.3773 → 0.3754 (−0.5%) | 10/10 | +0.018 (**0.023, worse**) | 1/10 |
+| Whole-horizon FM, asinh | 0.3782 → 0.3646 (−3.6%) | 10/10 | −0.028 (0.023) | 9/10 |
+
+- **CRPS-sum improves for every model, in every seed and every test window** (all six Holm
+  p = 0.023, window-paired intervals all below zero). But the gains are small: 0.3–3.6%, far
+  below the gaps between models or the 13–24% from pooling seeds. The night noise was small
+  next to the daytime errors.
+- **The path energy score barely moves** (by at most 0.1% of its value). It gets slightly worse
+  for MAF + jitter, which put very little mass below zero at night (§4.6.5).
+- **The gain is largest for whole-horizon FM** (−3.6%), which had the widest night scatter.
+- **Calibration of the sum is fixed at night.** The heavy bin in the middle of each pooled PIT
+  histogram of the sum (0.26–0.39 before) is gone. What remains is an excess in the lowest bin
+  (0.15–0.28 against 0.10): in daytime the true sum often falls below nearly all samples, so the
+  models over-forecast at times. Pooled 90% coverage of the sum is unchanged (0.79–0.94),
+  because the ungated night intervals already contained 0.
+- Per-cell coverage on Solar is inflated by the nights either way (50% intervals cover
+  0.70–0.78 of cells, because a night cell is always covered), so it should be read for daytime
+  only.
+- **Pooled and gated** ([`results/pooled_gate7.md`](../results/pooled_gate7.md)), the best
+  Solar CRPS-sum is 0.2236 for the energy-score head (0.2243 ungated).
+
+The gate is cheap, harmless to CRPS-sum and makes the forecasts physically valid, so it should be
+on for Solar from now on. It does not change any ranking. What it cannot test is whether
+*training* on night steps hurts the models: every model here still learned the nights. Removing
+gated steps from the training loss is the next experiment. It needs retraining, and it is most
+interesting for the faithful MAF, whose Solar runs all collapsed onto the night zeros (§1).
+
 ## 5. Caveats
 
 - **Few seeds.** Exp 1 and 2 have 5 seeds and the V2 first passes have 3; Rasul et al. used 20.
@@ -679,9 +735,9 @@ Done since the first draft:
 
 Open, in the order of the original plan. A literature review of how to improve on these, with
 a prioritised list, is in [improvements-2026-11.md](improvements-2026-11.md).
-0. **Solar night zeros (§4.6.5).** Output exactly zero when the sun is down (a known mask from
-   the time features, or a learned point mass at zero), then re-check Solar CRPS-sum and
-   calibration. Report pooled-seed rows alongside the per-seed means from now on.
+0. **Solar night zeros.** ~~Exact zeros at night~~ (§4.7: the zero gate, small gain). Next:
+   leave gated steps out of the training loss, especially for the faithful MAF. Report pooled-seed
+   rows alongside the per-seed means, and use the gate on Solar, from now on.
 1. **Combine the round-2 winners.** An energy-score loss on the whole-horizon model with asinh
    targets (`hz_es` without asinh scored 0.092), and the energy-score head with asinh.
 2. **E4:** use Chronos-2 (frozen) as the backbone and train a flow or copula head on its

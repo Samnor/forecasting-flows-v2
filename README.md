@@ -73,7 +73,8 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
    100-sample forecast improves every model by 13–24% CRPS-sum (Solar 0.224, Electricity
    0.0248), because single models are over-confident about the across-series sum: their 90%
    intervals cover it only 67–80% of the time. No Solar model has learned that night output is
-   exactly zero; their night noise happens to cancel in the sum.
+   exactly zero. A zero gate from the history fixes that exactly and improves CRPS-sum for every
+   model and seed, but only by 0.3–3.6%: the night noise mostly cancelled in the sum.
 
 ---
 
@@ -230,6 +231,12 @@ The gain (13–24%) is bigger than any difference between models. A pooled forec
   night samples scatter around zero and the noise cancels in the sum. Clipping samples at zero
   therefore makes CRPS-sum *worse* (details in
   [results §4.6.5](docs/results-2026-11.md#465-solars-night-zeros-exploratory)).
+- A **zero gate** does fix it: a cell is set to exactly 0 when its series was 0 at that hour on
+  each of the last 7 days. It is never wrong on the Solar test set and catches 97.8% of the
+  zeros. In 12 tests declared in advance, it lowers CRPS-sum for all six Solar models in 10/10
+  seeds and 7/7 windows, by only 0.3–3.6%, and leaves the path energy score essentially
+  unchanged ([results §4.7](docs/results-2026-11.md#47-a-zero-gate-for-solars-nights-1-dec-2026)).
+  It is on by `--zero-gate-days 7`; the 10-seed table above is ungated.
 
 How to read this:
 - **Single runs vary widely.** On Solar they range from 0.26 to 0.62 for most models, so medians
@@ -380,8 +387,8 @@ A literature review of how to improve these results is in
 2. **Cheap fixes to the trained models.**
    - ~~Pool seeds into one forecast~~ (done: −13 to −24% CRPS-sum). Report pooled rows from now
      on, next to per-seed means.
-   - Make Solar's night output exactly zero: a mask from the time features, or a point mass at
-     zero. Clipping after the fact makes things worse.
+   - ~~Make Solar's night output exactly zero~~ (done: the zero gate, a small gain). Next, leave
+     the gated night steps out of the training loss, which may rescue the faithful MAF on Solar.
    - Scale each series by its training history instead of the last 24 steps. A near-identical
      energy-score Transformer reports 0.0216 on Electricity that way, against 0.0375 here.
    - Train on energy + variogram + CRPS of the sum, with early stopping on validation windows.
@@ -426,6 +433,8 @@ python scripts/compare.py --spec results/comparisons_v2.json --dirs runs/rerun10
 # seed pooling and calibration from the saved samples; re-scoring with post-processing
 python scripts/pool_seeds.py runs/rerun10 --out results/pooled.md
 python scripts/rescore.py runs/rerun10 --out runs/rerun10_clip0 --clip-min 0
+python scripts/rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7
+python scripts/compare.py --spec results/comparisons_gate.json --dirs runs/rerun10 runs/rerun10_gate7 --out results/comparisons_gate_results.md
 
 # memory / speed sweeps (no data needed)
 python scripts/memory_sweep.py --models tmaf rmaf lsh_tmaf rmaf_full ssd lstm_maf \
@@ -478,6 +487,7 @@ src/fflows/
   metrics.py         crps_sum (GluonTS-compatible), crps_marginal, energy / variogram score per
                      step and over the path, coverage, PIT; per-window scores + aggregation
   stats.py           permutation test, Holm, TOST, bootstrap, window-paired bootstrap, MDE
+  postprocess.py     zero gate: structural zeros from the history (Solar nights)
   copula.py          marginal quantiles -> joint samples (Gaussian / backtest-residual copula)
   profiling.py       allocator-based train-step memory, peak memory / time
   train.py           CLI: train + evaluate one config -> runs/<grid>/<name>/{results.json,

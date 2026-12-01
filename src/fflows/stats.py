@@ -120,9 +120,11 @@ def _seed_window_metric(run: list[dict], widx, metric: str) -> float:
 
 
 def window_paired_bootstrap(runs_a: list[list[dict]], runs_b: list[list[dict]], metric: str,
-                            reps: int = 2000, seed: int = 0, level: float = 0.95):
+                            reps: int = 2000, seed: int = 0, level: float = 0.95,
+                            paired_seeds: bool = False):
     """Two-way bootstrap of mean(A) - mean(B): each replicate draws one resample of test windows,
-    used for both models, and resamples seeds within each model.
+    used for both models, and resamples seeds within each model. With ``paired_seeds`` (two
+    versions of the same runs, in the same seed order) one seed resample is shared too.
     Returns (diff, CI low, CI high, P(A better), windows A wins, number of windows)."""
     W = len(runs_a[0])
     rng = np.random.default_rng(seed)
@@ -133,7 +135,7 @@ def window_paired_bootstrap(runs_a: list[list[dict]], runs_b: list[list[dict]], 
     for i in range(reps):
         widx = rng.integers(0, W, W)
         sa = rng.integers(0, len(runs_a), len(runs_a))
-        sb = rng.integers(0, len(runs_b), len(runs_b))
+        sb = sa if paired_seeds else rng.integers(0, len(runs_b), len(runs_b))
         d[i] = (np.mean([_seed_window_metric(runs_a[j], widx, metric) for j in sa])
                 - np.mean([_seed_window_metric(runs_b[j], widx, metric) for j in sb]))
     lo, hi = np.percentile(d, [50 * (1 - level), 50 * (1 + level)])

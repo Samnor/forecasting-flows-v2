@@ -13,7 +13,7 @@ For every (dataset, model) whose runs saved ``forecasts.npz``:
 - pooled-forecast calibration: 50% / 90% coverage for each cell and for the across-series
   sum, and the pooled PIT histogram of the sum.
 Seeds with non-finite samples are left out of the pool and counted. ``--clip-min 0`` clips the
-samples at zero before scoring (see ``scripts/rescore.py``); per-seed means then come from the
+samples at zero, and ``--zero-gate-days 7`` applies the zero gate, before scoring (see ``scripts/rescore.py``); per-seed means then come from the
 re-scored copies when ``--seed-dirs`` points at them.
 """
 
@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from fflows.metrics import aggregate_windows, per_window_scores, pit_histograms
+from fflows.postprocess import apply_zero_gate, dataset_zero_gates
 
 SHOW = ["crps_sum", "crps_marginal", "energy_score", "energy_score_path", "variogram_score",
         "variogram_temporal"]
@@ -42,13 +43,16 @@ def load(dirs):
     return groups
 
 
-def pool(group, clip_min=None, seed_metrics=None):
+def pool(group, clip_min=None, seed_metrics=None, gate_days=0):
     finite = [(r, np.load(f)) for r, f in group]
     finite = [(r, z) for r, z in finite if np.isfinite(z["samples"]).all()]
     k = len(finite)
     S = finite[0][1]["samples"].shape[1]
     per = S // k
     samples = np.concatenate([z["samples"][:, :per] for _, z in finite], axis=1)  # [W, k*per, H, N]
+    if gate_days:
+        masks, _ = dataset_zero_gates(group[0][0]["config"]["dataset"], gate_days)
+        samples = np.stack([apply_zero_gate(s, m) for s, m in zip(samples, masks)])
     if clip_min is not None:
         samples = np.maximum(samples, clip_min)
     z0 = finite[0][1]
@@ -90,12 +94,15 @@ def main():
     p.add_argument("dirs", nargs="+")
     p.add_argument("--out")
     p.add_argument("--clip-min", type=float)
+    p.add_argument("--zero-gate-days", type=int, default=0)
+    p.add_argument("--dataset", help="only this dataset")
     p.add_argument("--seed-dirs", nargs="*", default=[],
                    help="re-scored copies (scripts/rescore.py) to take per-seed metrics from")
     a = p.parse_args()
     seed_metrics = {f.parent.name: json.loads(f.read_text())["metrics"]
                     for d in a.seed_dirs for f in Path(d).glob("*/results.json")}
-    res = {key: pool(g, a.clip_min, seed_metrics) for key, g in load(a.dirs).items()}
+    res = {key: pool(g, a.clip_min, seed_metrics, a.zero_gate_days) for key, g in load(a.dirs).items()
+           if not a.dataset or key[0] == a.dataset}
     md = markdown(res)
     print(md)
     if a.out:

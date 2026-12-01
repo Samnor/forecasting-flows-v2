@@ -343,7 +343,7 @@ Ranked by expected gain against effort on a laptop.
 | 5 | ~~Seed-pooled forecasts for the 10-seed models~~ **done 1 Dec** (`scripts/pool_seeds.py`, results §4.6.3: −13 to −24% CRPS-sum) | hours | yes, unless runs saved samples |
 | 6 | Schaake shuffle and time-dimension coupling for Chronos-2 | hours | no: inference only |
 | 7 | Training-history scaling, combined scoring-rule loss, validation early stopping | days | yes |
-| 8 | Solar night handling: features, forced zeros, censoring | days | yes |
+| 8 | Solar night handling: features, forced zeros, censoring. **Forced zeros done 1 Dec** (zero gate, results §4.7: −0.3 to −3.6% CRPS-sum); night-free training loss open | days | yes |
 | 9 | 2026 contamination-free test set (PV_Live + ENTSO-E) | 1–2 days | yes, to compare fairly |
 | 10 | Timestral-28M and TiRex-2-fevbench adapters | a day each | no: inference only |
 | 11 | E4 embedding-conditioned head | 2–4 days | yes |

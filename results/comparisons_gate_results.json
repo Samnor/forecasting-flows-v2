@@ -1,0 +1,422 @@
+[
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "tmaf_es+gate7",
+  "b": "tmaf_es",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.2762085423177267,
+  "mean_b": 0.277128529607987,
+  "iqm_a": 0.2756431655300789,
+  "iqm_b": 0.27655057684060486,
+  "diff": -0.0009199872902602629,
+  "ci": [
+   -0.001127464223524551,
+   -0.0006996820602032421
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.001953125,
+  "mde": 0.0003234841370485292,
+  "better_seeds": 10,
+  "window": {
+   "diff": -0.0009199872902603268,
+   "ci": [
+    -0.0013035402806708784,
+    -0.0006490437858218692
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "tmaf_fm+gate7",
+  "b": "tmaf_fm",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.3489191998033222,
+  "mean_b": 0.3546069697672361,
+  "iqm_a": 0.3339833575118308,
+  "iqm_b": 0.33936050159300396,
+  "diff": -0.005687769963913863,
+  "ci": [
+   -0.007708078956193443,
+   -0.0038903865814877486
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.001953125,
+  "mde": 0.002905933436090911,
+  "better_seeds": 10,
+  "window": {
+   "diff": -0.005687769963913902,
+   "ci": [
+    -0.00899282828603909,
+    -0.00342987846861035
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "tmaf_fm_asinh+gate7",
+  "b": "tmaf_fm_asinh",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.3329140500670297,
+  "mean_b": 0.3353836285484685,
+  "iqm_a": 0.28906917992471337,
+  "iqm_b": 0.291179172623359,
+  "diff": -0.002469578481438817,
+  "ci": [
+   -0.0035955438172980856,
+   -0.0015660832320817859
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.001953125,
+  "mde": 0.0015299065714724147,
+  "better_seeds": 10,
+  "window": {
+   "diff": -0.0024695784814388055,
+   "ci": [
+    -0.004160253615421363,
+    -0.001462298987610139
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "ssd_fm+gate7",
+  "b": "ssd_fm",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.3342655941146238,
+  "mean_b": 0.33788733077187383,
+  "iqm_a": 0.31693384075089087,
+  "iqm_b": 0.32079414910239396,
+  "diff": -0.003621736657250052,
+  "ci": [
+   -0.00473561907843366,
+   -0.0026903011582561464
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.001953125,
+  "mde": 0.0015445701360240656,
+  "better_seeds": 10,
+  "window": {
+   "diff": -0.0036217366572500187,
+   "ci": [
+    -0.005459225955216048,
+    -0.0024537787418829017
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "tmaf_jit+gate7",
+  "b": "tmaf_jit",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.3753897316878103,
+  "mean_b": 0.3773285946499648,
+  "iqm_a": 0.37301852239383787,
+  "iqm_b": 0.37522981896827834,
+  "diff": -0.0019388629621544696,
+  "ci": [
+   -0.002633645488553541,
+   -0.0013131105498546737
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.001953125,
+  "mde": 0.0010042704878735441,
+  "better_seeds": 10,
+  "window": {
+   "diff": -0.0019388629621545084,
+   "ci": [
+    -0.003587942791790868,
+    -0.0010546392619398316
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "hz_fm_asinh+gate7",
+  "b": "hz_fm_asinh",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 0.3645664463695759,
+  "mean_b": 0.37816670264535285,
+  "iqm_a": 0.35539682835678676,
+  "iqm_b": 0.3694012524754748,
+  "diff": -0.013600256275776884,
+  "ci": [
+   -0.016447156564700027,
+   -0.011339931478753753
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.001953125,
+  "mde": 0.0038871424807953333,
+  "better_seeds": 10,
+  "window": {
+   "diff": -0.013600256275776934,
+   "ci": [
+    -0.02001168347841638,
+    -0.009513327799697276
+   ],
+   "p_better": 1.0,
+   "won": 7,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "tmaf_es+gate7",
+  "b": "tmaf_es",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 28.374934587946285,
+  "mean_b": 28.376091622504948,
+  "iqm_a": 28.18951300785363,
+  "iqm_b": 28.190524313653082,
+  "diff": -0.0011570345586612517,
+  "ci": [
+   -0.0019040617866846077,
+   -0.0005166758797955778
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.001953125,
+  "mde": 0.001047919820972642,
+  "better_seeds": 10,
+  "window": {
+   "diff": -0.001157034558662673,
+   "ci": [
+    -0.0026041639726164688,
+    -0.00011829779122685172
+   ],
+   "p_better": 0.992,
+   "won": 6,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "tmaf_fm+gate7",
+  "b": "tmaf_fm",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 32.641085356395635,
+  "mean_b": 32.634680960185506,
+  "iqm_a": 32.09506985754569,
+  "iqm_b": 32.09121873755455,
+  "diff": 0.006404396210134067,
+  "ci": [
+   -0.007538956999237162,
+   0.018868228873983584
+  ],
+  "p_better": 0.17565,
+  "p_perm": 0.37890625,
+  "mde": 0.019981219034816394,
+  "better_seeds": 3,
+  "window": {
+   "diff": 0.006404396210129448,
+   "ci": [
+    -0.016049469665499937,
+    0.03575806331207912
+   ],
+   "p_better": 0.3105,
+   "won": 3,
+   "windows": 7
+  },
+  "p_holm": 0.474609375
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "tmaf_fm_asinh+gate7",
+  "b": "tmaf_fm_asinh",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 31.447119692236374,
+  "mean_b": 31.442184698389475,
+  "iqm_a": 28.423430490822785,
+  "iqm_b": 28.421816985638994,
+  "diff": 0.004934993846909564,
+  "ci": [
+   -0.0008983393435407549,
+   0.010493515639831646
+  ],
+  "p_better": 0.0459,
+  "p_perm": 0.162109375,
+  "mde": 0.008482822251010623,
+  "better_seeds": 2,
+  "window": {
+   "diff": 0.00493499384689855,
+   "ci": [
+    -0.013305811105514029,
+    0.023288826020624938
+   ],
+   "p_better": 0.2575,
+   "won": 4,
+   "windows": 7
+  },
+  "p_holm": 0.474609375
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "ssd_fm+gate7",
+  "b": "ssd_fm",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 31.868618755173202,
+  "mean_b": 31.85511818229483,
+  "iqm_a": 30.965466283715276,
+  "iqm_b": 30.953502074879207,
+  "diff": 0.013500572878365346,
+  "ci": [
+   -0.0022352734970148445,
+   0.03095776769956421
+  ],
+  "p_better": 0.04985,
+  "p_perm": 0.158203125,
+  "mde": 0.025087578593461883,
+  "better_seeds": 2,
+  "window": {
+   "diff": 0.013500572878371031,
+   "ci": [
+    -0.009482960784305657,
+    0.04104943049343363
+   ],
+   "p_better": 0.1085,
+   "won": 2,
+   "windows": 7
+  },
+  "p_holm": 0.474609375
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "tmaf_jit+gate7",
+  "b": "tmaf_jit",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 32.83638375194809,
+  "mean_b": 32.81880730825282,
+  "iqm_a": 32.41657045060384,
+  "iqm_b": 32.402451685742655,
+  "diff": 0.01757644369526439,
+  "ci": [
+   0.009929897269536898,
+   0.022795656542224898
+  ],
+  "p_better": 5e-05,
+  "p_perm": 0.005859375,
+  "mde": 0.01023760412596454,
+  "better_seeds": 1,
+  "window": {
+   "diff": 0.017576443695269006,
+   "ci": [
+    -0.009140960279075823,
+    0.047610661448722516
+   ],
+   "p_better": 0.0975,
+   "won": 3,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh+gate7",
+  "b": "hz_fm_asinh",
+  "test": "paired",
+  "note": "pre-registered 1 Dec 2026 before any gated score was computed; zero gate = exact zero at the same hour on each of the previous 7 days (fflows.postprocess.zero_gate, days=7 fixed in advance); run: rescore.py runs/rerun10 --dataset solar --zero-gate-days 7 --tag-suffix +gate7 --out runs/rerun10_gate7; compare.py --dirs runs/rerun10 runs/rerun10_gate7",
+  "n_a": 10,
+  "n_b": 10,
+  "excluded": 0,
+  "mean_a": 30.6880499759287,
+  "mean_b": 30.71649915887942,
+  "iqm_a": 29.84006049963695,
+  "iqm_b": 29.87478020909909,
+  "diff": -0.028449182950714302,
+  "ci": [
+   -0.051402363279617766,
+   -0.011924298934654179
+  ],
+  "p_better": 1.0,
+  "p_perm": 0.00390625,
+  "mde": 0.030462300764609606,
+  "better_seeds": 9,
+  "window": {
+   "diff": -0.02844918295071963,
+   "ci": [
+    -0.0796285652048219,
+    -0.0019718110941118706
+   ],
+   "p_better": 0.9845,
+   "won": 5,
+   "windows": 7
+  },
+  "p_holm": 0.0234375
+ }
+]
