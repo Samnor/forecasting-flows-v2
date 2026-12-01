@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .data import WindowSampler, eval_batch, load_dataset
+from .data import CachedOriginSampler, WindowSampler, eval_batch, load_dataset
 from .horizon import HorizonForecaster
 from .metrics import METRICS_VERSION, aggregate_windows, history_scales, per_window_scores
 from .model import FlowForecaster
@@ -54,6 +54,7 @@ class Config:
     tag: str = ""
     save_samples: bool = True  # forecasts.npz: samples, targets and scales of every test window
     save_checkpoint: bool = True  # model.pt: final weights
+    chronos_cache: str = ""  # E4: npz from scripts/cache_chronos.py; series backbone only
     zero_gate_days: int = 0  # >0: structural zeros from the history (fflows.postprocess); 0 = off
 
 
@@ -65,11 +66,24 @@ def _git_rev() -> str | None:
         return None
 
 
+def load_chronos_cache(cfg: Config, ds) -> dict | None:
+    if not cfg.chronos_cache:
+        return None
+    if cfg.backbone != "series":
+        raise ValueError("chronos_cache needs the whole-horizon model (backbone 'series')")
+    z = np.load(cfg.chronos_cache)
+    if z["train_q"].shape[-1] != ds.num_series or len(z["test_q"]) != len(ds.test_windows):
+        raise ValueError(f"{cfg.chronos_cache} does not match dataset {cfg.dataset!r}")
+    return {k: z[k] for k in ("train_origins", "train_q", "test_q", "levels")}
+
+
 def build_model(cfg: Config, ds) -> FlowForecaster | HorizonForecaster:
     if cfg.backbone == "series":  # whole-horizon series-token model (fflows.horizon)
+        nq = len(np.load(cfg.chronos_cache)["levels"]) if cfg.chronos_cache else 0
         return HorizonForecaster(ds.num_series, ds.num_time_features, getattr(ds, "horizon", 24),
                                  cfg.head, cfg.d_model, cfg.num_layers, cfg.num_heads, cfg.context,
-                                 tuple(cfg.lags), transform=cfg.transform, **cfg.head_kw)
+                                 tuple(cfg.lags), transform=cfg.transform, extra_quantiles=nq,
+                                 **cfg.head_kw)
     return FlowForecaster(ds.num_series, ds.num_time_features, cfg.backbone, cfg.head,
                           cfg.d_model, cfg.num_layers, cfg.num_heads, cfg.context, tuple(cfg.lags),
                           backbone_kw=cfg.backbone_kw, head_kw=cfg.head_kw, jitter=cfg.jitter,
@@ -88,7 +102,12 @@ def run(cfg: Config) -> dict:
     ds = load_dataset(cfg.dataset)
     model = build_model(cfg, ds).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=cfg.lr)
-    sampler = WindowSampler(ds.train, model.past_len, ds.horizon, ds.periods, ds.train_offset)
+    cache = load_chronos_cache(cfg, ds)
+    if cache is None:
+        sampler = WindowSampler(ds.train, model.past_len, ds.horizon, ds.periods, ds.train_offset)
+    else:  # E4: train only at origins with a cached Chronos-2 forecast
+        sampler = CachedOriginSampler(ds.train, model.past_len, ds.horizon, ds.periods,
+                                      cache["train_origins"], cache["train_q"], ds.train_offset)
     gen = torch.Generator().manual_seed(cfg.seed)
 
     result: dict = {"config": asdict(cfg), "git": _git_rev(), "device": str(device),
@@ -127,7 +146,8 @@ def run(cfg: Config) -> dict:
         targets, samples = [], []
         with measure(device) as eval_stats:
             for i, w in enumerate(ds.test_windows):
-                b = eval_batch(w, model.past_len, ds.horizon, ds.periods, ds.test_offset(i))
+                b = eval_batch(w, model.past_len, ds.horizon, ds.periods, ds.test_offset(i),
+                               None if cache is None else cache["test_q"][i])
                 s = model.sample(b.to(device), cfg.num_samples)[0].float().cpu().numpy()
                 if cfg.zero_gate_days > 0:
                     gate = zero_gate(w[: -ds.horizon], ds.horizon, ds.periods[0], cfg.zero_gate_days)

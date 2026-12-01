@@ -9,7 +9,10 @@ Here every *series* is a token (as in iTransformer), so attention mixes informat
 series, and every token carries its own H-step future path. Per-series token features:
 - its scaled last ``context`` values and seasonal-lag values for each future step
   (z[t - l] for l in ``lags``, which must all be >= H so they are observed),
-- log1p(scale), a learned series embedding, and the future time features (shared).
+- log1p(scale), a learned series embedding, and the future time features (shared);
+- optionally (``extra_quantiles`` = Q > 0) Q external quantile forecasts for each future step,
+  e.g. Chronos-2's marginals (E4: the foundation model supplies the marginals, this model learns
+  the joint distribution). They are scaled and transformed like the history.
 
 Objectives (``head``):
 - ``flow_matching``: the token transformer is the velocity field v(x_t, t | history) over the
@@ -35,7 +38,7 @@ class HorizonForecaster(nn.Module):
                  head: str = "flow_matching", d_model: int = 64, num_layers: int = 3,
                  num_heads: int = 4, context: int = 24, lags: tuple[int, ...] = (24, 168),
                  dropout: float = 0.1, transform: str = "none", steps: int = 32, m: int = 4,
-                 fm_repeats: int = 2, noise_dim: int = 32):
+                 fm_repeats: int = 2, noise_dim: int = 32, extra_quantiles: int = 0):
         super().__init__()
         if head not in ("flow_matching", "energy"):
             raise ValueError(f"unknown head {head!r} for the horizon model")
@@ -48,7 +51,8 @@ class HorizonForecaster(nn.Module):
         self.head, self.transform, self.steps, self.m = head, transform, steps, m
         self.fm_repeats, self.noise_dim = fm_repeats, noise_dim
         self.past_len = max(context, max(lags))
-        feat = context + len(lags) * horizon + 1
+        self.extra_quantiles = extra_quantiles
+        feat = context + len(lags) * horizon + 1 + extra_quantiles * horizon
         self.feat_proj = nn.Sequential(nn.Linear(feat, d_model), nn.SiLU(), nn.Linear(d_model, d_model))
         self.series_emb = nn.Parameter(0.02 * torch.randn(num_series, d_model))
         self.tf_proj = nn.Linear(horizon * num_time_features, d_model)
@@ -76,6 +80,11 @@ class HorizonForecaster(nn.Module):
         parts = [y[:, P - self.context :]]
         parts += [y[:, P - lag : P - lag + H] for lag in self.lags]
         parts.append(torch.log1p(scale))
+        if self.extra_quantiles:
+            if batch.extra is None or batch.extra.shape[1] != self.extra_quantiles:
+                raise ValueError(f"model expects {self.extra_quantiles} extra quantiles per step")
+            q = self._fwd(batch.extra / scale[:, None])  # [B, Q, H, N]
+            parts.append(q.flatten(1, 2))  # [B, Q * H, N]
         feats = torch.cat(parts, dim=1).transpose(1, 2)  # [B, N, feat]
         tf = batch.time_feat[:, P : P + H].flatten(1)  # [B, H * F]
         return self.feat_proj(feats) + self.series_emb + self.tf_proj(tf)[:, None]

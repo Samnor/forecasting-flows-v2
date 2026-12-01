@@ -27,7 +27,7 @@ from fflows.copula import (
     sample_from_quantiles,
 )
 from fflows.data import load_dataset
-from fflows.metrics import all_metrics, history_scales
+from fflows.metrics import METRICS_VERSION, aggregate_windows, history_scales, per_window_scores
 
 _CACHE: dict = {}
 
@@ -93,35 +93,58 @@ def main():
     p.add_argument("--backtest", type=int, default=14, help="backtest days for --copula residual")
     p.add_argument("--shrinkage", type=float, default=0.3)
     p.add_argument("--out", default="results/e3_zero_shot.json")
+    p.add_argument("--seeds", type=int, default=1, help="copula sampling seeds")
+    p.add_argument("--runs-dir", help="also write runs/<...>/{results.json,forecasts.npz} per seed "
+                                      "(metrics v2, per-window scores) for scripts/compare.py")
     a = p.parse_args()
     ds = load_dataset(a.dataset)
     levels = np.array([0.01, *(np.arange(1, 20) / 20.0), 0.99])
+    scales = [history_scales(w, ds.horizon) for w in ds.test_windows]
     results = {}
     for name in a.models:
-        targets, samples = [], []
         t0 = time.perf_counter()
-        try:
-            for i, w in enumerate(ds.test_windows):
+        try:  # marginals and copula correlation once per window; samples once per seed
+            qs, corrs, targets = [], [], []
+            for w in ds.test_windows:
                 ctx, fut = w[-a.context - ds.horizon : -ds.horizon], w[-ds.horizon :]
-                q = np.clip(MODELS[name](ctx, ds.horizon, levels), 0, None)  # data are >= 0
+                qs.append(np.clip(MODELS[name](ctx, ds.horizon, levels), 0, None))  # data >= 0
                 if a.copula == "gaussian":
-                    corr = fit_correlation(ctx[-a.copula_context :])
+                    corrs.append(fit_correlation(ctx[-a.copula_context :]))
                 elif a.copula == "residual":  # correlation of the model's own backtest errors
                     scores = []
                     for k in range(1, a.backtest + 1):
                         end = len(w) - ds.horizon - k * ds.horizon
                         bq = MODELS[name](w[end - a.context : end], ds.horizon, levels)
                         scores.append(pit_normal_scores(levels, bq, w[end : end + ds.horizon]))
-                    corr = residual_correlation(np.concatenate(scores), a.shrinkage)
+                    corrs.append(residual_correlation(np.concatenate(scores), a.shrinkage))
                 else:
-                    corr = np.eye(ctx.shape[1])
-                samples.append(sample_from_quantiles(levels, q, corr, a.num_samples, i))
+                    corrs.append(np.eye(ctx.shape[1]))
                 targets.append(fut)
-            scales = [history_scales(w, ds.horizon) for w in ds.test_windows]
-            results[name] = all_metrics(targets, samples, scales)
-            results[name]["seconds"] = time.perf_counter() - t0
         except NotImplementedError as e:
             results[name] = {"error": str(e)}
+            print(name, results[name], flush=True)
+            continue
+        seconds = time.perf_counter() - t0
+        for seed in range(a.seeds):
+            # seed 0 reproduces the earlier single-seed numbers (window i used seed i)
+            samples = [sample_from_quantiles(levels, q, c, a.num_samples, seed * 1000 + i)
+                       for i, (q, c) in enumerate(zip(qs, corrs))]
+            pw = per_window_scores(targets, samples, scales)
+            metrics = aggregate_windows(pw)
+            if seed == 0:
+                results[name] = {**metrics, "seconds": seconds}
+            if a.runs_dir:
+                tag = f"{name}_{a.copula}"
+                d = Path(a.runs_dir) / f"{a.dataset}_{tag}_s{seed}"
+                d.mkdir(parents=True, exist_ok=True)
+                cfg = {"dataset": a.dataset, "backbone": "zero_shot", "head": a.copula, "tag": tag,
+                       "seed": seed, "context": a.context, "num_samples": a.num_samples}
+                (d / "results.json").write_text(json.dumps(
+                    {"config": cfg, "metrics": metrics, "metrics_version": METRICS_VERSION,
+                     "per_window": pw, "failed": False, "seconds": seconds}, indent=1, default=float))
+                np.savez_compressed(d / "forecasts.npz", samples=np.stack(samples).astype(np.float32),
+                                    targets=np.stack(targets).astype(np.float32),
+                                    scales=np.stack(scales).astype(np.float32))
         print(name, results[name], flush=True)
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(results, indent=2))

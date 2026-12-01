@@ -370,3 +370,51 @@ def test_run_with_zero_gate(tmp_path):
     for w, s in zip(ds.test_windows, f["samples"]):
         m = zero_gate(w[: -ds.horizon], ds.horizon, ds.periods[0], 2)
         assert (s[:, m] == 0).all()
+
+
+# ---------- E4: Chronos-2 quantiles as inputs ----------
+
+def _fake_cache(tmp_path, ds, Q=3, stride=5):
+    T, H, N = ds.train.shape[0], ds.horizon, ds.num_series
+    origins = np.arange(200, T - H + 1, stride)
+    rng = np.random.default_rng(0)
+    path = tmp_path / "cache.npz"
+    np.savez(path, levels=np.linspace(0.1, 0.9, Q), train_origins=origins,
+             train_q=rng.normal(size=(len(origins), Q, H, N)).astype(np.float32),
+             test_q=rng.normal(size=(len(ds.test_windows), Q, H, N)).astype(np.float32))
+    return path, origins
+
+
+def test_cached_origin_sampler_aligns_windows_with_origins(tmp_path):
+    from fflows.data import CachedOriginSampler
+
+    ds = make_synthetic()
+    path, origins = _fake_cache(tmp_path, ds)
+    z = np.load(path)
+    s = CachedOriginSampler(ds.train, 168, ds.horizon, ds.periods, origins, z["train_q"])
+    b = s.sample(8, torch.Generator().manual_seed(0))
+    for i in range(8):  # find the origin from the data and check the matching cached forecast
+        o = next(o for o in origins if np.allclose(ds.train[o - 168 : o], b.past[i].numpy())
+                 and np.allclose(ds.train[o : o + ds.horizon], b.future[i].numpy()))
+        k = int(np.where(origins == o)[0][0])
+        assert np.allclose(b.extra[i].numpy(), z["train_q"][k])
+
+
+def test_horizon_model_uses_extra_quantiles_and_runs_end_to_end(tmp_path):
+    from fflows.horizon import HorizonForecaster
+
+    ds = make_synthetic()
+    path, _ = _fake_cache(tmp_path, ds)
+    m = HorizonForecaster(ds.num_series, ds.num_time_features, ds.horizon, extra_quantiles=3)
+    b = eval_batch(ds.test_windows[0], m.past_len, ds.horizon, ds.periods,
+                   extra=np.load(path)["test_q"][0])
+    scale = m.scale_of(b.past)
+    c1 = m._cond(b, scale)
+    b.extra = b.extra + 1.0
+    assert not torch.allclose(c1, m._cond(b, scale))
+    with pytest.raises(ValueError):
+        m._cond(type(b)(b.past, b.future, b.time_feat), scale)
+    r = run(Config(dataset="synthetic", backbone="series", head="flow_matching", epochs=1,
+                   batches_per_epoch=2, num_samples=4, d_model=16, num_heads=2, device="cpu",
+                   out=str(tmp_path), chronos_cache=str(path), head_kw={"steps": 2}))
+    assert np.isfinite(r["metrics"]["crps_sum"])

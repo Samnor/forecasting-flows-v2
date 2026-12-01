@@ -46,7 +46,17 @@ MODELS = {
     "hz_fm_asinh": {"backbone": "series", "head": "flow_matching", "d_model": 64, "num_heads": 4,
                     "transform": "asinh"},
     "hz_es": {"backbone": "series", "head": "energy", "d_model": 64, "num_heads": 4},
+    # ---- E4: whole-horizon models on top of cached Chronos-2 quantiles (scripts/cache_chronos.py)
+    "hz_fm_asinh_c2": {"backbone": "series", "head": "flow_matching", "d_model": 64, "num_heads": 4,
+                       "transform": "asinh", "chronos_cache": "data/chronos2/{dataset}_c2048.npz"},
+    "hz_es_asinh_c2": {"backbone": "series", "head": "energy", "d_model": 64, "num_heads": 4,
+                       "transform": "asinh", "chronos_cache": "data/chronos2/{dataset}_c2048.npz"},
 }
+
+
+def _preset(name: str, dataset: str) -> dict:
+    return {k: v.format(dataset=dataset) if isinstance(v, str) and "{dataset}" in v else v
+            for k, v in MODELS[name].items()}
 
 
 def grid(name: str) -> list[Config]:
@@ -90,6 +100,10 @@ def grid(name: str) -> list[Config]:
                       ("electricity", "tmaf"), ("electricity", "tmaf_jit")]:
             for seed in range(10):
                 out.append(Config(dataset=ds, seed=seed, tag=m, out="runs/rerun10", **MODELS[m]))
+    elif name == "e4":  # Chronos-2 marginals + learned joint distribution, 10 seeds
+        for ds, m, seed in itertools.product(["solar", "electricity"],
+                                             ["hz_fm_asinh_c2", "hz_es_asinh_c2"], range(10)):
+            out.append(Config(dataset=ds, seed=seed, tag=m, out="runs/e4", **_preset(m, ds)))
     else:
         raise SystemExit(f"unknown grid {name!r}")
     return out

@@ -1,0 +1,16 @@
+{
+  "chronos2_mv": {
+    "crps_sum": 0.015007511665457832,
+    "crps_marginal": 0.04030419648200308,
+    "energy_score": 2.387838180170001,
+    "variogram_score": 0.018841593019667053,
+    "energy_score_path": 12.886843873522404,
+    "variogram_score_p1": 0.04772973853554484,
+    "variogram_temporal": 0.018756179018131584,
+    "coverage_marginal_50": 0.48959137709137707,
+    "coverage_marginal_90": 0.8952059202059202,
+    "coverage_sum_50": 0.48214285714285715,
+    "coverage_sum_90": 0.9047619047619048,
+    "seconds": 60.664444541000194
+  }
+}

@@ -1,0 +1,146 @@
+[
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "hz_fm_asinh_c2",
+  "b": "chronos2_mv_gaussian",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score",
+  "a": "hz_fm_asinh_c2",
+  "b": "chronos2_mv_gaussian",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "solar",
+  "metric": "variogram_score",
+  "a": "hz_fm_asinh_c2",
+  "b": "chronos2_mv_gaussian",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh_c2",
+  "b": "chronos2_mv_gaussian",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "hz_es_asinh_c2",
+  "b": "chronos2_mv_gaussian",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score",
+  "a": "hz_es_asinh_c2",
+  "b": "chronos2_mv_gaussian",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "solar",
+  "metric": "variogram_score",
+  "a": "hz_es_asinh_c2",
+  "b": "chronos2_mv_gaussian",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "solar",
+  "metric": "energy_score_path",
+  "a": "hz_es_asinh_c2",
+  "b": "chronos2_mv_gaussian",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "solar",
+  "metric": "crps_sum",
+  "a": "hz_fm_asinh_c2",
+  "b": "hz_fm_asinh",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "crps_sum",
+  "a": "hz_fm_asinh_c2",
+  "b": "chronos2_mv_independent",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "energy_score",
+  "a": "hz_fm_asinh_c2",
+  "b": "chronos2_mv_independent",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "variogram_score",
+  "a": "hz_fm_asinh_c2",
+  "b": "chronos2_mv_independent",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "energy_score_path",
+  "a": "hz_fm_asinh_c2",
+  "b": "chronos2_mv_independent",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "crps_sum",
+  "a": "hz_es_asinh_c2",
+  "b": "chronos2_mv_independent",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "energy_score",
+  "a": "hz_es_asinh_c2",
+  "b": "chronos2_mv_independent",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "variogram_score",
+  "a": "hz_es_asinh_c2",
+  "b": "chronos2_mv_independent",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "energy_score_path",
+  "a": "hz_es_asinh_c2",
+  "b": "chronos2_mv_independent",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ },
+ {
+  "dataset": "electricity",
+  "metric": "crps_sum",
+  "a": "hz_fm_asinh_c2",
+  "b": "hz_fm_asinh",
+  "test": "superiority",
+  "note": "pre-registered 1 Dec 2026 before any E4 run existed. B = Chronos-2 (multivariate mode, context 2048) with the copula of lowest 10-seed mean CRPS-sum in runs/chronos2 (rule fixed before E4 results; Chronos-2 seeds are copula-sampling seeds). Two-sided exact permutation tests, Holm over all 18. Run: compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10"
+ }
+]

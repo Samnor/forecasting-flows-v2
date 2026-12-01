@@ -126,9 +126,11 @@ class Batch:
     past: torch.Tensor  # [B, P, N]   P = context + max(lags): history incl. lag look-back
     future: torch.Tensor  # [B, H, N]
     time_feat: torch.Tensor  # [B, P + H, F]
+    extra: torch.Tensor | None = None  # [B, Q, H, N]: e.g. cached Chronos-2 quantiles (E4)
 
     def to(self, device) -> Batch:
-        return Batch(self.past.to(device), self.future.to(device), self.time_feat.to(device))
+        return Batch(self.past.to(device), self.future.to(device), self.time_feat.to(device),
+                     None if self.extra is None else self.extra.to(device))
 
 
 class WindowSampler:
@@ -150,11 +152,35 @@ class WindowSampler:
                      time_features(idx + self.offset, self.periods))
 
 
-def eval_batch(window: np.ndarray, past_len: int, horizon: int, periods, offset: int = 0) -> Batch:
+class CachedOriginSampler(WindowSampler):
+    """Training windows that end their history at origins with precomputed per-window inputs
+    ``extra`` [M, Q, H, N] (``scripts/cache_chronos.py``). Origins with less than ``past_len``
+    history are dropped."""
+
+    def __init__(self, data: np.ndarray, past_len: int, horizon: int, periods: tuple[int, ...],
+                 origins: np.ndarray, extra: np.ndarray, offset: int = 0):
+        super().__init__(data, past_len, horizon, periods, offset)
+        keep = (origins >= past_len) & (origins + horizon <= data.shape[0])
+        if not keep.any():
+            raise ValueError("no cached origin has enough history")
+        self.origins = torch.from_numpy(np.asarray(origins)[keep]).long()
+        self.extra = torch.from_numpy(np.ascontiguousarray(extra[keep]))
+
+    def sample(self, batch_size: int, generator: torch.Generator) -> Batch:
+        k = torch.randint(0, len(self.origins), (batch_size,), generator=generator)
+        idx = self.origins[k][:, None] - self.past_len + torch.arange(self.past_len + self.horizon)[None]
+        win = self.data[idx]
+        return Batch(win[:, : self.past_len], win[:, self.past_len :],
+                     time_features(idx + self.offset, self.periods), self.extra[k])
+
+
+def eval_batch(window: np.ndarray, past_len: int, horizon: int, periods, offset: int = 0,
+               extra: np.ndarray | None = None) -> Batch:
     """The single evaluation example from one rolling test window."""
     T = window.shape[0]
     if T < past_len + horizon:
         raise ValueError(f"test window length {T} < past_len + horizon ({past_len + horizon})")
     w = torch.from_numpy(np.ascontiguousarray(window[T - past_len - horizon :]))[None]
     idx = torch.arange(T - past_len - horizon, T)[None] + offset
-    return Batch(w[:, :past_len], w[:, past_len:], time_features(idx, periods))
+    ex = None if extra is None else torch.from_numpy(np.ascontiguousarray(extra))[None]
+    return Batch(w[:, :past_len], w[:, past_len:], time_features(idx, periods), ex)
