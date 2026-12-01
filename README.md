@@ -75,6 +75,12 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
    intervals cover it only 67–80% of the time. No Solar model has learned that night output is
    exactly zero. A zero gate from the history fixes that exactly and improves CRPS-sum for every
    model and seed, but only by 0.3–3.6%: the night noise mostly cancelled in the sum.
+8. **Feeding Chronos-2's forecast to a trained model is not enough (E4, interim).** Adding
+   Chronos-2's quantiles to the whole-horizon model's inputs improves it (Solar CRPS-sum 0.378 →
+   0.325), but Chronos-2 alone still wins all 8 pre-registered Solar tests. On Electricity the
+   gain is only 7%. Chronos-2's own poor Solar calibration (37% coverage of the sum at 90%)
+   is all night-time, and the zero gate fixes it. See
+   [results §4.8](docs/results-2026-11.md#48-e4-chronos-2-quantiles-as-inputs-to-the-whole-horizon-model-1-dec-2026-interim).
 
 ---
 
@@ -395,8 +401,9 @@ A literature review of how to improve these results is in
 3. **A fair foundation-model comparison.**
    - Build a 2026 test set that no model has seen: PV_Live solar and ENTSO-E load.
    - Add Timestral and TiRex-2.
-   - For E4, couple Chronos-2's marginals across time as well as series, then try a head
-     trained on Chronos-2 embeddings.
+   - E4: ~~Chronos-2 quantiles as model inputs~~ (interim: helps, doesn't beat Chronos-2).
+     Next, keep Chronos-2's marginals by construction: generate a correction to its copula
+     samples, or learn only the copula.
 4. **The real 2026 efficiency comparison, on a CUDA GPU:** FlashAttention vs Gated DeltaNet vs
    Mamba-2 vs xLSTM.
 
@@ -412,7 +419,7 @@ research questions and sources, is in
 ```bash
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -e '.[dev,data,reformer,fm]'   # add ,cuda on a Linux + NVIDIA box
-pytest -q                                      # 31 tests
+pytest -q                                      # 36 tests
 ```
 
 ```bash
@@ -444,6 +451,13 @@ python scripts/memory_sweep.py --models tmaf rmaf_full --layers 3 4 5 6 8 12 --c
 
 # zero-shot Chronos-2 with a residual copula
 python scripts/zero_shot_fm.py --dataset solar --models chronos2_mv --context 2048 --copula residual
+python scripts/zero_shot_fm.py --dataset solar --models chronos2_mv --context 2048 --copula gaussian \
+    --seeds 0 1 2 3 4 5 6 7 8 9 --runs-dir runs/chronos2      # metrics v2 + samples, per seed
+
+# E4: cache Chronos-2 quantiles (~30 min Solar, ~2 h Electricity), then train on them
+python scripts/cache_chronos.py --dataset solar --context 2048 --stride 3
+python scripts/run_grid.py e4 --datasets solar --workers 3
+python scripts/compare.py --spec results/comparisons_e4.json --dirs runs/e4 runs/chronos2 runs/rerun10 --out results/comparisons_e4_results.md
 ```
 
 | Grid | What it runs |
@@ -454,6 +468,8 @@ python scripts/zero_shot_fm.py --dataset solar --models chronos2_mv --context 20
 | `confirm10` | The best six round-1 models extended to seeds 0–9 |
 | `v3` | Energy-score head, whole-horizon FM / FM-asinh / energy score (3 seeds) |
 | `confirm10_v3` | Energy-score head and whole-horizon FM-asinh extended to seeds 0–9 |
+| `rerun10` | The canonical 10-seed runs with metrics v2 and saved samples |
+| `e4` | Whole-horizon FM / energy score with Chronos-2 quantile inputs, 10 seeds |
 
 `--only <tag> ...` restricts a pool to some models, e.g. a CPU pool for the cheap ones.
 

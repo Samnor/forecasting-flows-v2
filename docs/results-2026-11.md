@@ -62,6 +62,14 @@ Contents: [Headline](#headline) · [1. Replication](#1-v1-exp-1-crps-sum-benchma
      nights exactly and improves CRPS-sum for every model and seed, but only by 0.3–3.6%.
    - The window-paired bootstrap widens intervals 2–3×. One of the four Holm-significant wins
      (Solar variogram, whole-horizon FM over the energy-score head) does not survive it.
+7. **E4, interim (§4.8): Chronos-2's quantiles as input features help the trained model but
+   don't beat Chronos-2.**
+   - Solar: −14% CRPS-sum for whole-horizon FM (0.378 → 0.325), but Chronos-2 wins all 8
+     pre-registered Solar tests. Pooled over seeds, the energy-score variant (0.253) beats
+     pooled Chronos-2 (0.267).
+   - Chronos-2's poor Solar coverage of the sum (37% at 90%) comes from its night forecasts.
+     The zero gate fixes it (90%).
+   - Electricity (9 of 20 runs so far): only −7%, and still about twice Chronos-2's CRPS-sum.
 
 ## 1. V1 Exp 1: CRPS-sum benchmark (replication)
 
@@ -699,6 +707,82 @@ on for Solar from now on. It does not change any ranking. What it cannot test is
 gated steps from the training loss is the next experiment. It needs retraining, and it is most
 interesting for the faithful MAF, whose Solar runs all collapsed onto the night zeros (§1).
 
+### 4.8 E4: Chronos-2 quantiles as inputs to the whole-horizon model (1 Dec 2026, interim)
+
+**Status: Solar is complete, Electricity is running.** At the end of 1 Dec, 9 of the 20
+Electricity runs were done. The pre-registered tests (`results/comparisons_e4.json`, 71928ff,
+committed before any E4 run) form one Holm family of 18, so the p-values below are provisional
+until all 18 can be run.
+
+**Design.**
+- Chronos-2 (univariate mode, context 2048, frozen) forecasts 7 quantiles (0.02–0.98) for each
+  of the 24 steps of each series.
+- Its forecasts are cached (`scripts/cache_chronos.py`, `data/chronos2/<dataset>_c2048.npz`)
+  for every 3rd training origin, at the same hour of day as the test origins, and for the 7
+  test windows.
+- The quantiles are scaled like the history, asinh-transformed and appended to each series
+  token of the whole-horizon model (`hz_fm_asinh` and an energy-score version). Training uses
+  only the cached origins (`CachedOriginSampler`).
+- The model otherwise is unchanged: it still generates the whole 24 × N path itself.
+
+**Chronos-2 baselines with metrics v2.** These are reruns of §4.1 with the unbiased energy
+score, path scores and saved samples. Each row is the mean over 10 copula-sampling seeds, and
+seed 0 reproduces §4.1 exactly. Files: `results/e3v2_*.json`, runs in `runs/chronos2/`.
+
+| CRPS-sum | Solar | Electricity |
+|---|---|---|
+| Gaussian copula | **0.2651** | 0.0174 |
+| Residual copula | 0.2667 | 0.0154 |
+| Independent | 0.3513 | **0.0149** |
+
+The E4 tests compare against the best copula for each dataset, chosen by this rule beforehand.
+
+**Solar (complete, 10 seeds each).**
+
+| Model | CRPS-sum | Energy | Path energy | Variogram | Sum coverage at 90% |
+|---|---|---|---|---|---|
+| Chronos-2, Gaussian copula | **0.265** | **2.93** | **24.2** | **0.059** | 0.38 |
+| Whole-horizon FM + Chronos quantiles | 0.325 | 3.28 | 25.7 | 0.071 | 0.58 |
+| Whole-horizon ES + Chronos quantiles | 0.303 | 3.49 | 26.6 | 0.089 | 0.44 |
+| Whole-horizon FM, no Chronos (§4.6) | 0.378 | 3.93 | 30.7 | 0.076 | 0.69 |
+
+- **Chronos-2 wins all 8 Solar tests against E4** (perm p ≤ 0.0023). With window resampling,
+  the CRPS-sum win over the ES variant and both path-energy wins are not clear: their
+  intervals include 0.
+- **The Chronos inputs do help the trained model.** CRPS-sum is 0.378 → 0.325 (−14%, perm
+  p = 0.009, 6/7 windows), and the energy score is −17%.
+- **Pooled seeds (exploratory,** [`results/pooled_e4_solar.md`](../results/pooled_e4_solar.md)**).**
+  The 10 seeds of the ES variant pooled into one forecast score 0.253, below Chronos-2's
+  0.267 pooled. The pooled path energy is also lower (23.6 vs 24.4). Its per-step energy and
+  variogram scores are still worse.
+- **Chronos-2's poor Solar calibration is about the nights.** Its 90% intervals contain the
+  true sum only 37% of the time, and 64% of its sum PIT values are in the lowest bin.
+  - Chronos-2 forecasts small positive values at night, so the true night sum of 0 falls
+    below nearly all samples.
+  - With the 7-day zero gate of §4.7 applied
+    ([`results/pooled_e4_solar_gate7.md`](../results/pooled_e4_solar_gate7.md)), its sum
+    coverage becomes 0.69 / 0.90 at 50% / 90%. That is the best-calibrated forecast here.
+  - Gated and pooled, Chronos-2 scores 0.253 and E4-ES 0.243. The gate helps Chronos-2 more
+    (−5%) than any trained model in §4.7.
+
+**Electricity (interim: 9 flow-matching seeds, 0 energy-score seeds).**
+
+| Model | CRPS-sum | Energy | Path energy |
+|---|---|---|---|
+| Chronos-2, independent | **0.0149** | **2.38** | **12.8** |
+| Whole-horizon FM + Chronos quantiles (9 seeds) | 0.0288 | 9.15 | 52.8 |
+| Whole-horizon FM, no Chronos (§4.6) | 0.0311 | 10.96 | 63.0 |
+
+The Chronos quantiles improve the model by only 7% CRPS-sum and 16% energy score. The result
+is still about twice Chronos-2's CRPS-sum and four times its energy score.
+
+**Reading so far.** Feeding a good forecast as an input feature does not make the trained
+model reproduce it. The model has to relearn the forecast from the features and does much
+worse than Chronos-2's own marginals, especially on Electricity's 370 series. The next design
+should let Chronos-2's quantiles pass through by construction: for example, generate a
+correction to Chronos-2's samples (residual flow matching from a Chronos-2 copula sample,
+rather than from noise), or learn only the copula and keep Chronos-2's marginals.
+
 ## 5. Caveats
 
 - **Few seeds.** Exp 1 and 2 have 5 seeds and the V2 first passes have 3; Rasul et al. used 20.
@@ -740,9 +824,10 @@ a prioritised list, is in [improvements-2026-11.md](improvements-2026-11.md).
    rows alongside the per-seed means, and use the gate on Solar, from now on.
 1. **Combine the round-2 winners.** An energy-score loss on the whole-horizon model with asinh
    targets (`hz_es` without asinh scored 0.092), and the energy-score head with asinh.
-2. **E4:** use Chronos-2 (frozen) as the backbone and train a flow or copula head on its
-   embeddings or quantiles. Chronos-2 already wins on marginals, and the remaining question is
-   the joint distribution.
+2. **E4:** ~~Chronos-2 quantiles as input features~~ (§4.8, interim: helps, doesn't beat
+   Chronos-2). Finish the Electricity runs and the 18 pre-registered tests. Next: keep
+   Chronos-2's marginals by construction, by generating a correction to Chronos-2 copula samples
+   or learning only the copula. Apply the zero gate to Chronos-2 on Solar.
 3. Add TimesFM-3 and Timestral adapters, and check pretraining contamination for Solar and
    Electricity.
 4. On a CUDA machine: repeat §3 with FlashAttention and the fused Gated DeltaNet and Mamba-2

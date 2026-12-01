@@ -155,11 +155,14 @@ def main():
     p.add_argument("--threads", type=int, help="OMP/torch threads per run (CPU pools)")
     p.add_argument("--reverse", action="store_true", help="take runs from the end of the grid")
     p.add_argument("--only", nargs="+", help="keep only runs whose tag is one of these")
+    p.add_argument("--datasets", nargs="+", help="keep only runs on these datasets")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
     cfgs = [c for name in a.grids for c in grid(name)]
     if a.only:
         cfgs = [c for c in cfgs if c.tag in a.only]
+    if a.datasets:
+        cfgs = [c for c in cfgs if c.dataset in a.datasets]
     if a.reverse:
         cfgs = cfgs[::-1]
     if a.dry_run:
