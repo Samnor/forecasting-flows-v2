@@ -25,8 +25,8 @@ lower is better.
    energy-score Transformer as `tmaf_es` reports 0.0216 on Electricity, against our 0.0375.
    The main difference is that it scales each series by its training-history statistics, not
    a 24-step mean. Pooling the seeds into one forecast also removes the bad-seed tail (§4).
-   Both need new runs: `train.py` currently keeps neither checkpoints nor forecast samples, so
-   it should start saving them.
+   Both need new runs. Runs up to 1 Dec 2026 kept neither checkpoints nor forecast samples;
+   `train.py` saves both from 1 Dec (§7, item 2).
 5. **E4 can start without training anything.** Coupling frozen foundation-model marginals
    across series *and* time (Schaake shuffle, or a Kronecker copula) is a few hours of work and
    has published gains (§5).
@@ -193,8 +193,8 @@ Train the V2 models on the same data, so that both kinds of model face the same 
 
 Ranked by expected gain against effort on a laptop.
 
-1. **Pool seeds, and stop on validation.** Very low effort once runs save their samples
-   (`train.py` does not today).
+1. **Pool seeds, and stop on validation.** Very low effort now that runs save their samples
+   (from 1 Dec 2026; earlier runs must be re-run).
    - Draw 10 samples from each of the 10 seeds and score them as one 100-sample forecast. CRPS
      and the energy score are convex in the forecast distribution, so the mixture scores no
      worse than the average seed. That is a mathematical property, not an empirical claim.
@@ -333,7 +333,7 @@ Ranked by expected gain against effort on a laptop.
 | # | What | Effort | Needs new training runs? |
 |---|---|---|---|
 | 1 | Relabel Chronos-2 as in-domain in the README and results | an hour | no |
-| 2 | Save forecast samples and per-window scores in `train.py`, and checkpoints | hours | no |
+| 2 | ~~Save forecast samples and per-window scores in `train.py`, and checkpoints~~ **done 1 Dec** | hours | no |
 | 3 | Path-level energy score, temporal variogram, unbiased estimator, calibration | a day | yes: the samples behind today's numbers were not kept |
 | 4 | Paired bootstrap over windows, Holm, permutation tests, TOST | a day | Holm and permutation tests work on today's seed-level results; the rest needs item 2 |
 | 5 | Seed-pooled forecasts for the 10-seed models | hours | yes, unless runs saved samples |

@@ -22,7 +22,7 @@ import torch
 
 from .data import WindowSampler, eval_batch, load_dataset
 from .horizon import HorizonForecaster
-from .metrics import all_metrics, history_scales
+from .metrics import aggregate_windows, history_scales, per_window_scores
 from .model import FlowForecaster
 from .profiling import measure, pick_device, train_step_memory
 
@@ -51,6 +51,8 @@ class Config:
     device: str = "auto"
     out: str = "runs"
     tag: str = ""
+    save_samples: bool = True  # forecasts.npz: samples, targets and scales of every test window
+    save_checkpoint: bool = True  # model.pt: final weights
 
 
 def _git_rev() -> str | None:
@@ -113,6 +115,10 @@ def run(cfg: Config) -> dict:
             print(f"epoch {epoch:3d}  loss {history[-1]:.4f}  {time.perf_counter() - t0:.0f}s",
                   flush=True)
     result["train"] = {"seconds": time.perf_counter() - t0, "loss_history": history}
+    run_dir = Path(cfg.out) / run_name(cfg)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    if cfg.save_checkpoint:
+        torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, run_dir / "model.pt")
 
     if not result["failed"]:
         model.eval()
@@ -129,25 +135,39 @@ def run(cfg: Config) -> dict:
         if not all(np.isfinite(s).all() for s in samples):
             result["failed"] = True
             result["failure"] = "non-finite forecast samples"
-        else:
+        scales = [history_scales(w, ds.horizon) for w in ds.test_windows]
+        if not result["failed"]:
             result["exploded"] = bool(any(np.abs(s).max() > lim for s, lim in zip(samples, limit)))
-            scales = [history_scales(w, ds.horizon) for w in ds.test_windows]
-            result["metrics"] = all_metrics(targets, samples, scales)
+            # per-window pieces (for paired / window-resampled statistics) and their aggregate,
+            # which equals fflows.metrics.all_metrics
+            result["per_window"] = per_window_scores(targets, samples, scales)
+            result["metrics"] = aggregate_windows(result["per_window"])
         result["eval"] = eval_stats
-
-    run_dir = Path(cfg.out) / run_name(cfg)
-    run_dir.mkdir(parents=True, exist_ok=True)
+        if cfg.save_samples:  # kept even for failed runs, for diagnosis
+            np.savez_compressed(run_dir / "forecasts.npz", samples=np.stack(samples).astype(np.float32),
+                                targets=np.stack(targets).astype(np.float32),
+                                scales=np.stack(scales).astype(np.float32))
     (run_dir / "results.json").write_text(json.dumps(result, indent=2, default=float))
     print(json.dumps({"run": run_name(cfg), "metrics": result.get("metrics"),
                       "failed": result["failed"], "memory": result["memory"]}, default=float))
     return result
 
 
+def _str2bool(v: str) -> bool:
+    if v.lower() in ("1", "true", "yes"):
+        return True
+    if v.lower() in ("0", "false", "no"):
+        return False
+    raise argparse.ArgumentTypeError(f"expected a boolean, got {v!r}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     for name, default in asdict(Config()).items():
         flag = f"--{name.replace('_', '-')}"
-        if isinstance(default, dict):
+        if isinstance(default, bool):  # before int: bool is an int subclass
+            p.add_argument(flag, type=_str2bool, default=default)
+        elif isinstance(default, dict):
             p.add_argument(flag, type=json.loads, default=default, help="JSON object")
         elif isinstance(default, list):
             p.add_argument(flag, type=int, nargs="+", default=default)

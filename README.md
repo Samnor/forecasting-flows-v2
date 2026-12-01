@@ -302,7 +302,7 @@ research questions and sources, is in
 ```bash
 uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -e '.[dev,data,reformer,fm]'   # add ,cuda on a Linux + NVIDIA box
-pytest -q                                      # 22 tests
+pytest -q                                      # 24 tests
 ```
 
 ```bash
@@ -336,7 +336,19 @@ python scripts/zero_shot_fm.py --dataset solar --models chronos2_mv --context 20
 
 `--only <tag> ...` restricts a pool to some models, e.g. a CPU pool for the cheap ones.
 
-Raw per-run outputs go to `runs/` (git-ignored). The aggregated tables are committed in
+Raw per-run outputs go to `runs/<grid>/<run>/` (git-ignored):
+- `results.json`: config, device, git revision, memory, loss history, metrics, and
+  `per_window` scores. Per-window scores are kept as CRPS terms and per-step energy and
+  variogram scores, so windows can be paired and resampled.
+  `fflows.metrics.aggregate_windows` recombines them.
+- `forecasts.npz`: samples `[windows, S, H, N]`, targets and the energy and variogram scales.
+  It is about 23 MB per Electricity run.
+- `model.pt`: final weights.
+
+Use `--save-samples False` or `--save-checkpoint False` to skip the large files. Runs made
+before 1 Dec 2026 have only `results.json`, without `per_window`.
+
+The aggregated tables are committed in
 [`results/`](results/): `summary.md` has the 10-seed tables first, `summary.json` has one row
 per run, and the memory sweeps are in `memory_*.csv`.
 
@@ -354,7 +366,8 @@ src/fflows/
   metrics.py         crps_sum (GluonTS-compatible), crps_marginal, energy_score, variogram_score
   copula.py          marginal quantiles -> joint samples (Gaussian / backtest-residual copula)
   profiling.py       allocator-based train-step memory, peak memory / time
-  train.py           CLI: train + evaluate one config -> runs/<grid>/<name>/results.json
+  train.py           CLI: train + evaluate one config -> runs/<grid>/<name>/{results.json,
+                     forecasts.npz, model.pt}
 scripts/             run_grid.py, summarize.py, memory_sweep.py, zero_shot_fm.py
 results/             committed result tables (markdown / JSON / CSV)
 docs/                results, improvement and experiment reviews, plan, V1 summary + PDF

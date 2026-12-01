@@ -59,29 +59,39 @@ def _normalized(targets, samples, scales):
     return out_t, out_s
 
 
+def _energy_steps(t: np.ndarray, s: np.ndarray) -> np.ndarray:
+    """Energy score of the N-vector at each time step: t [T, N], s [S, T, N] -> [T]."""
+    out = []
+    for k in range(t.shape[0]):
+        x, y = s[:, k], t[k]  # [S, N], [N]
+        term1 = np.linalg.norm(x - y[None], axis=-1).mean()
+        d = x[:, None] - x[None]  # [S, S, N]
+        term2 = np.sqrt((d**2).sum(-1)).mean()
+        out.append(term1 - 0.5 * term2)
+    return np.asarray(out)
+
+
+def _variogram_steps(t: np.ndarray, s: np.ndarray, p: float = 0.5) -> np.ndarray:
+    """Variogram score across series at each time step: t [T, N], s [S, T, N] -> [T]."""
+    out = []
+    for k in range(t.shape[0]):
+        y, x = t[k], s[:, k]
+        vy = np.abs(y[:, None] - y[None]) ** p  # [N, N]
+        vx = (np.abs(x[:, :, None] - x[:, None, :]) ** p).mean(axis=0)
+        n = y.shape[0]
+        out.append(((vy - vx) ** 2).sum() / (n * n))
+    return np.asarray(out)
+
+
 def energy_score(targets, samples, scales=None) -> float:
     """Mean over windows and time steps of the energy score of the N-vector."""
-    scores = []
-    for t, s in zip(*_normalized(targets, samples, scales)):
-        for k in range(t.shape[0]):
-            x, y = s[:, k], t[k]  # [S, N], [N]
-            term1 = np.linalg.norm(x - y[None], axis=-1).mean()
-            d = x[:, None] - x[None]  # [S, S, N]
-            term2 = np.sqrt((d**2).sum(-1)).mean()
-            scores.append(term1 - 0.5 * term2)
-    return float(np.mean(scores))
+    return float(np.mean(np.concatenate([_energy_steps(t, s)
+                                         for t, s in zip(*_normalized(targets, samples, scales))])))
 
 
 def variogram_score(targets, samples, scales=None, p: float = 0.5) -> float:
-    scores = []
-    for t, s in zip(*_normalized(targets, samples, scales)):
-        for k in range(t.shape[0]):
-            y, x = t[k], s[:, k]
-            vy = np.abs(y[:, None] - y[None]) ** p  # [N, N]
-            vx = (np.abs(x[:, :, None] - x[:, None, :]) ** p).mean(axis=0)
-            n = y.shape[0]
-            scores.append(((vy - vx) ** 2).sum() / (n * n))
-    return float(np.mean(scores))
+    return float(np.mean(np.concatenate([_variogram_steps(t, s, p)
+                                         for t, s in zip(*_normalized(targets, samples, scales))])))
 
 
 def all_metrics(targets, samples, scales=None) -> dict[str, float]:
@@ -91,6 +101,41 @@ def all_metrics(targets, samples, scales=None) -> dict[str, float]:
         "crps_marginal": crps_marginal(targets, samples),
         "energy_score": energy_score(targets, samples, scales),
         "variogram_score": variogram_score(targets, samples, scales),
+    }
+
+
+def per_window_scores(targets, samples, scales=None) -> list[dict]:
+    """The pieces of ``all_metrics`` for each test window, so windows can be paired and
+    resampled later. CRPS terms are kept as (per-quantile loss, |target| sum) because CRPS-sum
+    is a ratio aggregated over windows; energy and variogram scores are kept per time step.
+    ``aggregate_windows`` recombines them into exactly ``all_metrics``."""
+    targets, samples = _as_list(targets), _as_list(samples)
+    norm_t, norm_s = _normalized(targets, samples, scales)
+    out = []
+    for t, s, nt, ns in zip(targets, samples, norm_t, norm_s):
+        q_sum, d_sum = _wql_terms(t.sum(-1), s.sum(-1))
+        q_mar, d_mar = _wql_terms(t.reshape(-1), s.reshape(s.shape[0], -1))
+        out.append({
+            "crps_sum": float(np.mean(q_sum / d_sum)),
+            "crps_sum_ql": q_sum.tolist(), "crps_sum_den": float(d_sum),
+            "crps_marginal_ql": q_mar.tolist(), "crps_marginal_den": float(d_mar),
+            "energy_steps": _energy_steps(nt, ns).tolist(),
+            "variogram_steps": _variogram_steps(nt, ns).tolist(),
+        })
+    return out
+
+
+def aggregate_windows(windows: list[dict]) -> dict[str, float]:
+    """Recombine ``per_window_scores`` (all of them, or a resample) into the headline metrics."""
+    def crps(key):
+        num = np.sum([w[f"{key}_ql"] for w in windows], axis=0)
+        return float(np.mean(num / sum(w[f"{key}_den"] for w in windows)))
+
+    return {
+        "crps_sum": crps("crps_sum"),
+        "crps_marginal": crps("crps_marginal"),
+        "energy_score": float(np.mean(np.concatenate([w["energy_steps"] for w in windows]))),
+        "variogram_score": float(np.mean(np.concatenate([w["variogram_steps"] for w in windows]))),
     }
 
 

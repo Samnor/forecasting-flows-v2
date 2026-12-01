@@ -5,8 +5,8 @@ This is a desk review, done 30 Nov 2026, of *new* experiments worth running afte
 results better and more credible. This one is about new questions. No experiments were run for
 it.
 
-Most experiments below need forecast samples and per-window scores to be saved. `train.py` does
-not save them today (improvements §7, item 2), so that change comes first.
+Most experiments below need forecast samples and per-window scores to be saved. `train.py` has
+saved both since 1 Dec 2026 (improvements §7, item 2); runs made before that must be re-run.
 
 Claims marked *(abstract)* were checked only against an abstract, and *(unverified)* ones only
 against a snippet or secondary source. "No prior work found" means only that the searches found

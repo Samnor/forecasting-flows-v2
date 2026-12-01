@@ -5,7 +5,15 @@ import torch
 from fflows.copula import fit_correlation, sample_from_quantiles
 from fflows.data import WindowSampler, eval_batch, make_synthetic
 from fflows.heads.maf import MADE, MAFHead
-from fflows.metrics import crps_marginal, crps_sum, energy_score, variogram_score
+from fflows.metrics import (
+    aggregate_windows,
+    all_metrics,
+    crps_marginal,
+    crps_sum,
+    energy_score,
+    per_window_scores,
+    variogram_score,
+)
 from fflows.model import FlowForecaster
 from fflows.train import Config, run
 
@@ -142,6 +150,44 @@ def test_end_to_end_horizon_run(tmp_path):
                    batches_per_epoch=5, num_samples=10, d_model=16, num_heads=2, device="cpu",
                    out=str(tmp_path)))
     assert not r["failed"] and np.isfinite(r["metrics"]["crps_sum"])
+
+
+def test_per_window_scores_aggregate_to_all_metrics():
+    rng = np.random.default_rng(0)
+    targets = [rng.gamma(2, 1, size=(6, 5)) for _ in range(3)]
+    samples = [t[None] + rng.normal(0, 1, size=(40, 6, 5)) for t in targets]
+    scales = [rng.uniform(0.5, 2, size=5) for _ in range(3)]
+    pw = per_window_scores(targets, samples, scales)
+    assert len(pw) == 3 and len(pw[0]["energy_steps"]) == 6
+    ref = all_metrics(targets, samples, scales)
+    agg = aggregate_windows(pw)
+    assert agg.keys() == ref.keys()
+    for k in ref:
+        assert agg[k] == pytest.approx(ref[k], rel=1e-12)
+    assert aggregate_windows(pw[1:2])["crps_sum"] == pytest.approx(pw[1]["crps_sum"])
+
+
+def test_run_saves_samples_checkpoint_and_per_window(tmp_path):
+    from fflows.train import build_model, main, run_name
+
+    cfg = Config(dataset="synthetic", backbone="lstm", head="gaussian", epochs=1,
+                 batches_per_epoch=3, num_samples=7, d_model=16, device="cpu", out=str(tmp_path))
+    r = run(cfg)
+    d = tmp_path / run_name(cfg)
+    f = np.load(d / "forecasts.npz")
+    ds = make_synthetic()
+    W = len(ds.test_windows)
+    assert f["samples"].shape == (W, 7, ds.horizon, ds.num_series)
+    assert f["targets"].shape == (W, ds.horizon, ds.num_series) and f["scales"].shape == (W, ds.num_series)
+    assert len(r["per_window"]) == W
+    assert r["metrics"]["crps_sum"] == pytest.approx(
+        all_metrics(list(f["targets"]), list(f["samples"]), list(f["scales"]))["crps_sum"], rel=1e-6)
+    build_model(cfg, ds).load_state_dict(torch.load(d / "model.pt"))
+    # booleans round-trip through the CLI (run_grid passes str(True) / str(False))
+    main(["--dataset", "synthetic", "--backbone", "lstm", "--head", "gaussian", "--epochs", "1",
+          "--batches-per-epoch", "2", "--num-samples", "5", "--d-model", "16", "--device", "cpu",
+          "--out", str(tmp_path / "b"), "--save-samples", "False", "--save-checkpoint", "False"])
+    assert not list((tmp_path / "b").rglob("*.npz")) and not list((tmp_path / "b").rglob("*.pt"))
 
 
 # ---------- copula ----------
