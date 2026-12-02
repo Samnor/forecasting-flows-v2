@@ -295,7 +295,8 @@ UCI file is 678 MB raw, so downloading it needs your go-ahead.
 - **Context length.** Chronos-2 was trained at 2048 and then 8192 steps
   ([2510.15821](https://arxiv.org/abs/2510.15821)). We use 2048.
   - Sweep 512, 1024, 2048, 4096 and the maximum history available. Check that maximum first:
-    GluonTS truncates Electricity's test entries to about 4000 hours *(unverified)*, so longer
+    GluonTS truncates Electricity's test entries to about 4000 hours (MG-TSD's notebook prints
+    4144 for the first one; not read from the data here), so longer
     contexts there need the training history prepended.
   - The report says longer context helps; it gives numbers only in a figure. An independent
     load study found most of the gain by one month of context
@@ -448,15 +449,20 @@ each paper reports them:
 
 | Model | Solar | Electricity | Source | Code |
 |---|---|---|---|---|
-| Enformer (energy-score Transformer) | 0.2421 | 0.0216 | [2603.11909](https://arxiv.org/abs/2603.11909), Table 3 | [yes](https://github.com/yuvrajiro/genformer) |
-| TSFlow, multivariate (own paper) | 0.279 | 0.0176 | [2410.03024](https://arxiv.org/abs/2410.03024), App. B | [yes](https://github.com/marcelkollovieh/TSFlow) |
-| MG-TSD | 0.3081 | 0.0149 | ICLR 2024, its own table | [yes](https://github.com/Hundredl/MG-TSD) |
-| DV-Flow | 0.3280 | 0.0197 | [2610.18621](https://arxiv.org/abs/2610.18621) | [yes](https://github.com/tufts-ml/dv-flow-time-series) |
-| Transformer-MAF, Rasul et al. | 0.301 | 0.0207 | [2002.06103](https://arxiv.org/abs/2002.06103) | – |
+| Enformer (energy-score Transformer) | 0.2421 | 0.0216 | [2603.11909](https://arxiv.org/abs/2603.11909), Table 3 | [partial](https://github.com/yuvrajiro/genformer): epochs missing, one seed |
+| TSFlow, multivariate (own paper) | 0.279 | 0.0176 | [2410.03024](https://arxiv.org/abs/2410.03024), App. B | [univariate only](https://github.com/marcelkollovieh/TSFlow) |
+| MG-TSD | 0.3081 | 0.0149 | ICLR 2024, its own table | [yes](https://github.com/Hundredl/MG-TSD); one notebook run, 0.0152 Electricity |
+| DV-Flow | 0.3280 | 0.0197 | [2610.18621](https://arxiv.org/abs/2610.18621) | [other datasets only](https://github.com/tufts-ml/dv-flow-time-series) |
+| Transformer-MAF, Rasul et al. | 0.301 | 0.0207 | [2002.06103](https://arxiv.org/abs/2002.06103) | [pytorch-ts](https://github.com/zalandoresearch/pytorch-ts); example settings differ from the paper |
 | Transformer-MAF, rerun by MG-TSD | 0.3532 | 0.0272 | MG-TSD table | – |
 | *This repo, best single model (10-seed mean)* | 0.277 | 0.029 | results §4.4–4.6 | |
 | *This repo, best pooled (10 seeds)* | 0.224 | 0.0248 | results §4.6.3 | |
 | *Chronos-2 (in-domain, not trained here)* | 0.265 | 0.0149 | results §4.8 | |
+
+The Code column reflects a reading of each repo in
+[replication-gap-2026-12.md](replication-gap-2026-12.md): none of them holds the configuration,
+seeds and aggregation behind its paper's row, and only TSFlow and DV-Flow select models on
+validation data.
 
 - **The same model scores very differently across papers.** Transformer-MAF is 0.301 in Rasul
   et al. and 0.353 in MG-TSD's reruns. TSFlow is 0.279 in its own paper and about 0.341 when
@@ -466,6 +472,7 @@ each paper reports them:
   has 0.0149 on Electricity, better than Enformer's 0.0216.
 - Enformer's standard errors (0.0027 on Solar) are much smaller than everyone else's. It reports
   "10 independent evaluation runs", which may mean sampling seeds rather than training seeds.
+  Its repo runs one seed (42) and has no aggregation code, so it cannot settle this.
 - Enformer's "training ensemble size" M is the number of draws per target in its energy-score
   loss (our `m`), not an ensemble of models. It tunes M per dataset between 1 and 8.
 - Our pooled 0.224 is an ensemble of 10 trained models, so it must be compared with ensembles,

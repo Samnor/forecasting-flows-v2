@@ -108,6 +108,11 @@ What happened, and why:
   - Adding Gaussian jitter to the training targets (σ = 0.05 in scaled units) gives 0.384 on
     Solar, very close to V1's 0.394. That suggests pytorch-ts had some effective smoothing,
     though I can't pin down what.
+  - *Update, Dec 2026.* It is the `dequantize=True` flag in the authors' Solar example, which
+    adds Uniform[0, 1) noise to the raw targets. The code also differs from this replication in
+    flow depth, loss positions and the sampling decoder, and the "no clamp" above is wrong: the
+    head soft-clamps the log-scale at ±3. See
+    [replication-gap §2](replication-gap-2026-12.md#2-pytorch-ts-against-this-repo).
 - **Electricity failures: extreme scaled values.** One series reaches ~830× its 24-step context
   scale in the first test window. Mean scaling over 24 steps (GluonTS `MeanScaler`, as in Rasul
   et al.) lets a few series explode, and the autoregressive loop compounds it.
@@ -820,7 +825,9 @@ Done since the first draft:
 Open, in the order of the original plan. A literature review of how to improve on these, with
 a prioritised list, is in [improvements-2026-11.md](improvements-2026-11.md). What can be done
 without new training (analyses of the saved samples, more test windows for the saved
-checkpoints) is in [next-experiments-2026-12.md](next-experiments-2026-12.md).
+checkpoints) is in [next-experiments-2026-12.md](next-experiments-2026-12.md). Why the
+published numbers differ from ours, from reading the published code, is in
+[replication-gap-2026-12.md](replication-gap-2026-12.md).
 0. **Solar night zeros.** ~~Exact zeros at night~~ (§4.7: the zero gate, small gain). Next:
    leave gated steps out of the training loss, especially for the faithful MAF. Report pooled-seed
    rows alongside the per-seed means, and use the gate on Solar, from now on.

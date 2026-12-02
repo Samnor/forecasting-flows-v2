@@ -230,8 +230,10 @@ Ranked by expected gain against effort on a laptop.
    - Add solar-elevation and clear-sky features. The plants are in Alabama and the data is
      from 2006 ([LSTNet data](https://github.com/laiguokun/multivariate-time-series-data)).
    - Force zero output when the sun is down, and censor the generator output at zero.
-   - Rasul et al. dequantised only Taxi and Wikipedia, never Solar (2002.06103, §4), so V2's need
-     for jitter is a real difference from their setup.
+   - Rasul et al.'s paper says only Taxi and Wikipedia were dequantised (2002.06103, §5). Their
+     code's Solar example does set `dequantize=True`, which adds Uniform[0, 1) noise to the raw
+     targets, so V2's need for jitter matches their code, not their paper
+     ([replication-gap §2](replication-gap-2026-12.md#2-pytorch-ts-against-this-repo)).
    - No deep multivariate paper with a hurdle head on `solar_nips` was found, so this is a
      reasoned design choice rather than an established result.
 5. **Strengthen the whole-horizon flow-matching model.** Medium effort.

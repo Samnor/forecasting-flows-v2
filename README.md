@@ -21,6 +21,8 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 >   (fixes and improvements), [docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md)
 >   (new experiments) and [docs/next-experiments-2026-12.md](docs/next-experiments-2026-12.md)
 >   (what can be done without training new models).
+> - Why the published numbers differ from ours, from reading the published code:
+>   [docs/replication-gap-2026-12.md](docs/replication-gap-2026-12.md).
 
 ---
 
@@ -532,6 +534,8 @@ tests/               metrics, MADE masks, flow normalisation, causality, SSD vs 
 - [docs/next-experiments-2026-12.md](docs/next-experiments-2026-12.md): next experiments
   sorted by what they need (saved samples, inference only, or new training), and published
   numbers to compare against.
+- [docs/replication-gap-2026-12.md](docs/replication-gap-2026-12.md): a code-level audit of
+  five published models' training and evaluation protocols against this repo's.
 - [docs/research-plan.md](docs/research-plan.md): the 2026 landscape, research questions,
   experiments E0–E4, and sources.
 - [docs/v1-summary.md](docs/v1-summary.md): what the 2022 thesis did and found.

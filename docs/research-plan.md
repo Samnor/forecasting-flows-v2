@@ -4,7 +4,8 @@
 Chronos-2 only, and E4 is not started. Results: [results-2026-11.md](results-2026-11.md).
 What to try next, from the literature: [improvements-2026-11.md](improvements-2026-11.md) and
 [experiment-ideas-2026-11.md](experiment-ideas-2026-11.md); without new training:
-[next-experiments-2026-12.md](next-experiments-2026-12.md).
+[next-experiments-2026-12.md](next-experiments-2026-12.md). Why published numbers differ from
+ours: [replication-gap-2026-12.md](replication-gap-2026-12.md).
 What V1 did: [v1-summary.md](v1-summary.md).
 
 ## 1. What changed between 2022 and 2026
@@ -110,7 +111,7 @@ Details:
 - **Metrics:** CRPS-sum matches GluonTS' `m_sum_mean_wQuantileLoss`, so numbers are comparable
   with V1 and Rasul et al. It is computed on the 19 quantiles 0.05–0.95 and aggregated over
   windows.
-- **Stability:** AdamW, grad-norm clip 1.0, soft-clamped MAF log-scales. Failures are recorded,
+- **Stability:** Adam, grad-norm clip 1.0, soft-clamped MAF log-scales. Failures are recorded,
   not dropped.
 
 ## 5. Compute
