@@ -23,6 +23,9 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 >   (what can be done without training new models).
 > - Why the published numbers differ from ours, from reading the published code:
 >   [docs/replication-gap-2026-12.md](docs/replication-gap-2026-12.md).
+> - The repo now has two tracks. `src/fflows` is the study reported below and is frozen.
+>   `src/fflows_perf` is a new performance track with different foundations; it has code and
+>   tests but no results yet: [docs/perf-track.md](docs/perf-track.md).
 
 ---
 
@@ -498,7 +501,7 @@ per run, and the memory sweeps are in `memory_*.csv`.
 ## Layout
 
 ```
-src/fflows/
+src/fflows/          the study (frozen): V1 replication and the round 1-2 models
   data.py            GluonTS *_nips loaders (aligned by end time), synthetic data, window sampling
   model.py           FlowForecaster = causal backbone + emission head (generalises TMAF / RMAF)
   horizon.py         HorizonForecaster: series tokens, whole 24-step path via FM or energy score
@@ -514,13 +517,22 @@ src/fflows/
   profiling.py       allocator-based train-step memory, peak memory / time
   train.py           CLI: train + evaluate one config -> runs/<grid>/<name>/{results.json,
                      forecasts.npz, model.pt}
+src/fflows_perf/     the performance track (no results yet); uses only data, metrics, stats,
+                     postprocess and profiling from fflows
+  scaling.py         per-series scale fitted on the training series, asinh, sample bound
+  splits.py          validation windows held out from the training tail
+  recipe.py          weight averaging (EMA), warm-up + cosine schedule, weight-decay groups
+  model.py           JointForecaster: whole-horizon series tokens on global scaling
+  ensemble.py        equal-weight pooling of members
+  train.py           CLI: train members with validation selection, pool -> runs/perf/<name>/
 scripts/             run_grid.py, summarize.py, compare.py, pool_seeds.py, rescore.py,
                      memory_sweep.py, zero_shot_fm.py
 results/             committed result tables (markdown / JSON / CSV)
 docs/                results, improvement and experiment reviews, plan, V1 summary + PDF
 tests/               metrics, MADE masks, flow normalisation, causality, SSD vs recurrence, copula,
                      energy-score propriety, whole-horizon no-future-leak, path / temporal scores,
-                     calibration with ties, permutation / Holm / TOST / window bootstrap
+                     calibration with ties, permutation / Holm / TOST / window bootstrap;
+                     test_perf.py: the performance track and its isolation from the study
 ```
 
 ## Docs
@@ -536,6 +548,8 @@ tests/               metrics, MADE masks, flow normalisation, causality, SSD vs 
   numbers to compare against.
 - [docs/replication-gap-2026-12.md](docs/replication-gap-2026-12.md): a code-level audit of
   five published models' training and evaluation protocols against this repo's.
+- [docs/perf-track.md](docs/perf-track.md): the performance track, what it changes in the
+  foundations and why, and what it does not have yet.
 - [docs/research-plan.md](docs/research-plan.md): the 2026 landscape, research questions,
   experiments E0–E4, and sources.
 - [docs/v1-summary.md](docs/v1-summary.md): what the 2022 thesis did and found.
