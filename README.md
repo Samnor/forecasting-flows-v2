@@ -18,8 +18,9 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 > - The detailed write-up, with every table and caveat:
 >   [docs/results-2026-11.md](docs/results-2026-11.md).
 > - What the literature says to do next: [docs/improvements-2026-11.md](docs/improvements-2026-11.md)
->   (fixes and improvements) and [docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md)
->   (new experiments).
+>   (fixes and improvements), [docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md)
+>   (new experiments) and [docs/next-experiments-2026-12.md](docs/next-experiments-2026-12.md)
+>   (what can be done without training new models).
 
 ---
 
@@ -408,7 +409,10 @@ A literature review of how to improve these results is in
    Mamba-2 vs xLSTM.
 
 Further experiments, from inference-cost profiling to synthetic pretraining, are in
-[docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md). The original plan, with
+[docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md). What can be done while no
+models can be trained is in [docs/next-experiments-2026-12.md](docs/next-experiments-2026-12.md):
+analyses of the saved samples, and scoring the saved checkpoints on about 10× more test windows
+from the original data. The original plan, with
 research questions and sources, is in
 [docs/research-plan.md](docs/research-plan.md).
 
@@ -525,6 +529,9 @@ tests/               metrics, MADE masks, flow normalisation, causality, SSD vs 
   improve the results, with a prioritised list.
 - [docs/experiment-ideas-2026-11.md](docs/experiment-ideas-2026-11.md): literature review of
   new experiments: efficiency, evaluation settings, datasets and modelling.
+- [docs/next-experiments-2026-12.md](docs/next-experiments-2026-12.md): next experiments
+  sorted by what they need (saved samples, inference only, or new training), and published
+  numbers to compare against.
 - [docs/research-plan.md](docs/research-plan.md): the 2026 landscape, research questions,
   experiments E0–E4, and sources.
 - [docs/v1-summary.md](docs/v1-summary.md): what the 2022 thesis did and found.

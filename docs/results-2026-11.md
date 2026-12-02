@@ -818,7 +818,9 @@ Done since the first draft:
 - ~~Metrics v2, seed pooling, calibration, window-paired tests~~ (§4.6).
 
 Open, in the order of the original plan. A literature review of how to improve on these, with
-a prioritised list, is in [improvements-2026-11.md](improvements-2026-11.md).
+a prioritised list, is in [improvements-2026-11.md](improvements-2026-11.md). What can be done
+without new training (analyses of the saved samples, more test windows for the saved
+checkpoints) is in [next-experiments-2026-12.md](next-experiments-2026-12.md).
 0. **Solar night zeros.** ~~Exact zeros at night~~ (§4.7: the zero gate, small gain). Next:
    leave gated steps out of the training loss, especially for the faithful MAF. Report pooled-seed
    rows alongside the per-seed means, and use the gate on Solar, from now on.
