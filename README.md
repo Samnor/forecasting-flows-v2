@@ -26,6 +26,9 @@ efficiency gain: the Reformer appeared to use 7–8× more memory.
 > - The repo now has two tracks. `src/fflows` is the study reported below and is frozen.
 >   `src/fflows_perf` is a new performance track with different foundations; it has code and
 >   tests but no results yet: [docs/perf-track.md](docs/perf-track.md).
+> - Where probabilistic forecasting stands in December 2026, from papers and recorded talks,
+>   and what it means for this project's question:
+>   [reports/Probabilistic forecasting landscape 2026.md](reports/Probabilistic%20forecasting%20landscape%202026.md).
 
 ---
 
@@ -529,6 +532,7 @@ scripts/             run_grid.py, summarize.py, compare.py, pool_seeds.py, resco
                      memory_sweep.py, zero_shot_fm.py
 results/             committed result tables (markdown / JSON / CSV)
 docs/                results, improvement and experiment reviews, plan, V1 summary + PDF
+reports/             literature and talk reviews written as standalone reports
 tests/               metrics, MADE masks, flow normalisation, causality, SSD vs recurrence, copula,
                      energy-score propriety, whole-horizon no-future-leak, path / temporal scores,
                      calibration with ties, permutation / Holm / TOST / window bootstrap;
@@ -550,6 +554,10 @@ tests/               metrics, MADE masks, flow normalisation, causality, SSD vs 
   five published models' training and evaluation protocols against this repo's.
 - [docs/perf-track.md](docs/perf-track.md): the performance track, what it changes in the
   foundations and why, and what it does not have yet.
+- [reports/Probabilistic forecasting landscape 2026.md](reports/Probabilistic%20forecasting%20landscape%202026.md): a review of the field in
+  December 2026 (pretrained quantile models, weather ensembles, practice, evaluation, language
+  models, 24 recorded talks) and the change of direction it suggests. The working notes and
+  talk transcripts behind it are not in the repo.
 - [docs/research-plan.md](docs/research-plan.md): the 2026 landscape, research questions,
   experiments E0–E4, and sources.
 - [docs/v1-summary.md](docs/v1-summary.md): what the 2022 thesis did and found.

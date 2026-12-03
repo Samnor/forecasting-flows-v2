@@ -17,3 +17,6 @@ wandb/
 data/
 
 .DS_Store
+
+# research notes and fetched talk transcripts (other people's content; not for publication)
+research_notes/
